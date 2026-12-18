@@ -128,6 +128,8 @@ class Hub:
                 return s.task(data.get("id"))
             if op == "artifact":
                 return s.artifact(data)
+            if op == "rename":
+                return s.rename(data)
             if op == "archive":
                 return s.archive(data)
             check(op == "infer", "不支持的请求")

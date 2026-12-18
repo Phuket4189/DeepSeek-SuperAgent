@@ -44,7 +44,7 @@ def string(value, size, required=True):
         isinstance(value, str)
         and len(value) <= size
         and "\x00" not in value
-        and not re.search(r"[\ud800-\udfff]", value),
+        and not re.search(r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff]", value),
         "文本格式或长度不符合要求",
     )
     check(not required or value.strip(), "请输入内容")
@@ -249,6 +249,7 @@ class Store:
         ident = data.get("id")
         if ident is not None:
             ident = integer(ident)
+            self.check_memory_revision(ident, data)
             check(not existing or existing["id"] == ident, "此记忆已存在")
             check(
                 self.db.execute(
@@ -270,8 +271,18 @@ class Store:
             ).lastrowid
         return {"id": ident}
 
+    def check_memory_revision(self, ident, data):
+        if "expected" not in data:
+            return
+        old = self.one("SELECT text FROM memories WHERE id=?", ident)
+        check(
+            old and data["expected"] == old["text"],
+            "这条记忆已在其他终端更新，请重新打开后编辑",
+        )
+
     def forget(self, data):
         ident = integer(data.get("id"))
+        self.check_memory_revision(ident, data)
         self.db.execute("DELETE FROM memories WHERE id=?", (ident,))
         return {"id": ident}
 
@@ -407,10 +418,11 @@ class Store:
             j = self.active(node, d, False)
             if not j:
                 return {"cancel": True}
-            self.db.execute(
+            # Lease renewal is invisible to readers. Avoid redrawing chat every heartbeat.
+            self.changed += self.db.execute(
                 "UPDATE jobs SET deadline=? WHERE id=?",
                 (min(utc() + LEASE, j["started"] + RUNTIME), j["id"]),
-            )
+            ).rowcount
             return {}
         j = self.one(
             """SELECT j.id,j.task,j.lease,j.required,t.text,t.action,t.filename,t.filetext,t.source FROM jobs j
@@ -654,6 +666,19 @@ class Store:
         )
         check(f, "文件不存在")
         return f
+
+    def rename(self, data):
+        thread = string(data.get("thread"), 64)
+        title = " ".join(string(data.get("title"), 80).split())
+        check(not SECRET.search(title), "对话标题不能包含凭据")
+        result = self.one("SELECT title FROM threads WHERE id=?", thread)
+        check(result, "会话不存在")
+        check(
+            "expected" not in data or result["title"] == data["expected"],
+            "标题已在其他终端更新，请重新打开",
+        )
+        self.db.execute("UPDATE threads SET title=? WHERE id=?", (title, thread))
+        return {"thread": thread, "title": title}
 
     def archive(self, data):
         thread = string(data.get("thread"), 64)

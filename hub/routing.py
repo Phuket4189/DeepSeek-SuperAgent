@@ -29,7 +29,7 @@ ALL_SCOPE = re.compile(
     re.IGNORECASE,
 )
 SECRET = re.compile(
-    r"\bsk-[a-zA-Z0-9_-]{16,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|(?:密码|口令|password|api[_ -]?key|密钥)\s*[=：:]\s*\S{4,}",
+    r"(?<![a-zA-Z0-9])sk-[a-zA-Z0-9_-]{16,}|(?:gh[pours]_|github_pat_)[a-z0-9_]{18,}|Bearer\s+[a-z0-9._-]{16,}|-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----|(?:密码|口令|password|api[_ -]?key|密钥)\s*(?:[=：:]|是|为|\n)\s*\S{4,}",
     re.IGNORECASE,
 )
 MEM = re.compile(

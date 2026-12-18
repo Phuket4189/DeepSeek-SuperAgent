@@ -319,6 +319,37 @@ class TestHub(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.s.task(tid)["target"], "auto")
         self.assertEqual(len(self.s.task(tid)["jobs"]), 1)
 
+    async def test_conflict_detection_and_rename(self):
+        a = self.s.memory("mac", {"text": "first"})
+        self.s.memory("linux", dict(**a, expected="first", text="second"))
+        with self.assertRaises(UserError):
+            self.s.memory("windows", dict(**a, expected="first", text="third"))
+        with self.assertRaises(UserError):
+            self.s.forget(dict(**a, expected="first"))
+        self.assertEqual(self.s.memories()[0]["text"], "second")
+        t = self.submit("hello")
+        await self.hub.dispatch(
+            "mac", "mac", "rename", dict(**t, title="My title", expected="hello")
+        )
+        self.assertEqual(self.s.state("windows", {})["threads"][0]["title"], "My title")
+        with self.assertRaises(UserError):
+            self.s.rename(dict(**t, title="stale", expected="hello"))
+        with self.assertRaises(UserError):
+            self.submit("记住：密码是" + "x" * 8)
+        with self.assertRaises(UserError):
+            self.submit("content\x1b[2J")
+
+    async def test_lease_renewal_does_not_invalidate_chat(self):
+        t = self.submit("检查本机磁盘")
+        await self.schedule()
+        j = self.take("mac")
+        v = self.s.version()
+        self.s.poll("mac", {**metrics("mac"), **proof(j, active=True)})
+        self.assertEqual(v, self.s.version())
+        self.finish("mac", j)
+        self.assertNotEqual(v, self.s.version())
+        self.assertEqual(self.s.task(t["id"])["status"], "done")
+
     def test_intent_patterns(self):
         self.assertEqual(simple_action("比较三台电脑的系统版本", False), "system")
         self.assertEqual(scope("另一台机器", "auto", "linux"), "remote")
