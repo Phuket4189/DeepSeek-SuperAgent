@@ -220,3 +220,26 @@ test("incomplete usage and unreviewed tasks do not imply savings or acceptance",
   assert.match(query(".stat-cards").textContent, /—/);
   assert.match(query("#modal-body").textContent, /不推断/);
 });
+
+test("context edits use the viewed revision and candidate evidence is escaped", async (ctx) => {
+  const task = makeTask("done");
+  task.jobs[0].candidates = [
+    { worker: "windows", score: 52.3, reason: "matched", history: { count: 3, expired: 0, penalty: 0 } },
+    { worker: "linux", score: 24, reason: "<script>fake</script>" },
+  ];
+  const data = mockState(task);
+  data.note = { revision: 2, source: "windows", text: "Only for this thread" };
+  const { action, query, calls } = await instance(ctx, task, { state: async () => data });
+  assert.match(query("#note-text").textContent, /Only for this/);
+  assert.match(query(".scoring").textContent, /52.3/);
+  assert.equal(query(".scoring script"), null);
+  await action("edit-note");
+  query("#note-input").value = "new";
+  await action("save-note");
+  assert.deepEqual(calls.find((c) => c.op === "note").data, {
+    thread: "main",
+    text: "new",
+    revision: 2,
+  });
+  assert.ok(!calls.find((c) => c.op === "memory"));
+});

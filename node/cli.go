@@ -27,6 +27,7 @@ const usage = "SuperAgent · 多设备共享助理\n\n" +
 	"  superagent files | recipes | stats [--json]\n" +
 	"  superagent copy --target 设备 作业编号 | ask --artifact 作业编号 内容\n" +
 	"  superagent save-recipe 任务编号 名称 | replay [--file PATH] [--review] 流程编号\n" +
+	"  superagent note --thread ID [--clear | 约定内容]\n" +
 	"  superagent evidence 作业编号     查看执行证据\n" +
 	"  superagent download 作业编号        保存到当前目录（不覆盖已有文件）\n\n" +
 	"默认续接最近使用的对话。参数需放在正文前。"
@@ -134,6 +135,7 @@ func (a *agent) cli(args []string) error {
 	review := flags.Bool("review", false, "复用前确认")
 	before := flags.Int64("before", 0, "查看更早的文件")
 	thread := flags.String("thread", "", "会话 ID 或 new")
+	clearNote := flags.Bool("clear", false, "清除此对话约定")
 	format := flags.Bool("json", false, "以 JSON 返回结果")
 	wait := flags.Duration("wait", 3*time.Minute, "最长等待时间")
 	if err := flags.Parse(args[1:]); err != nil {
@@ -143,6 +145,33 @@ func (a *agent) cli(args []string) error {
 	query := Object{"thread": *thread}
 	var out Object
 	switch verb {
+	case "note":
+		if *thread == "" || *thread == "new" {
+			return errors.New("请通过 --thread 指定已有对话")
+		}
+		if *clearNote && body != "" {
+			return errors.New("清除约定时请勿输入正文")
+		}
+		var old struct {
+			Note struct {
+				Text     string
+				Revision int64
+			}
+		}
+		if err := a.local("state", query, &old); err != nil {
+			return err
+		}
+		if body == "" && !*clearNote {
+			if *format {
+				return showJSON(old.Note)
+			}
+			fmt.Println(old.Note.Text)
+			return nil
+		}
+		if err := a.local("note", Object{"thread": *thread, "revision": old.Note.Revision, "text": body}, &out); err != nil {
+			return err
+		}
+		return showJSON(out)
 	case "status", "memory", "history", "threads":
 		if verb == "status" || verb == "memory" || verb == "threads" {
 			query["thread"] = "new"

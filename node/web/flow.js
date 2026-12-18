@@ -188,3 +188,61 @@ async function showEvidence(id) {
     '<span class="space"></span><button class="primary" data-do="dismiss">关闭</button>',
   );
 }
+
+function routingComparison(t) {
+  const scored = t.jobs.filter((j) => j.candidates?.length > 1);
+  if (!scored.length) return "";
+  return (
+    '<div class="scoring"><b>可用设备比较</b><small>同一步内按分数从高到低排列。近期超时仅用于调节排序。</small>' +
+    scored
+      .map(
+        (j) =>
+          `<div class="score-group">${j.step ? "<span>步骤 " + j.step + " · " + h(j.label) + "</span>" : ""}${j.candidates
+            .map((item, n) => {
+              const stats = item.history;
+              return `<div class="score-line ${n === 0 ? "winner" : ""}">
+      <b>${h(label(item.worker))} ${n === 0 ? "· 已选" : ""}</b><strong>${Number(item.score).toFixed(1)} 分</strong>
+      <small>${h(item.reason)}${stats && !stats.penalty ? " · 同类记录 " + stats.count + " 次，超时 " + stats.expired + " 次" : ""}</small>
+    </div>`;
+            })
+            .join("")}</div>`,
+      )
+      .join("") +
+    "</div>"
+  );
+}
+
+let editingNote = null;
+function drawNote() {
+  const note = state.note;
+  const box = $("note-box");
+  box.hidden = !note || thread === "new" || state.thread !== thread;
+  if (box.hidden) return;
+  $("note-text").textContent = note.text || "添加本次项目的要求，只在此对话生效。";
+  $("note-text").classList.toggle("empty", !note.text);
+  $("note-version").textContent = note.text ? "v" + note.revision + " · " + label(note.source) : "";
+}
+function editNote() {
+  if (!state.note || thread !== state.thread || thread === "new") return;
+  editingNote = { thread, revision: state.note.revision };
+  modal(
+    "本对话约定",
+    `<p>同一对话在三台设备上同步。这里只影响本对话的后续模型回答和文档，不改变执行权限，也不会加入其他对话。留空并保存即可清除。</p>
+      <textarea rows="5" maxlength="800" id="note-input" aria-label="本对话约定" placeholder="例如：这个项目的验收标准是三端均可运行，报告只写结果和待解决问题。">${h(state.note.text)}</textarea>
+      <div id="validation" role="alert"></div>`,
+    '<span class="space"></span><button class="neutral" data-do="dismiss">取消</button><button class="primary" data-do="save-note">保存约定</button>',
+  );
+  $("note-input").focus();
+}
+async function saveNote() {
+  const text = $("note-input").value.trim();
+  try {
+    await rpc("note", { ...editingNote, text });
+  } catch (e) {
+    $("validation").textContent = e.message;
+    return;
+  }
+  $("modal").close();
+  notify(text ? "本对话约定已同步" : "已清除本对话约定");
+  await sync(true);
+}

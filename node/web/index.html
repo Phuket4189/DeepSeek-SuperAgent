@@ -80,6 +80,14 @@
             aria-label="归档此对话"
           ></button>
           <span class="space"></span>
+          <button
+            id="jump"
+            class="icon-btn"
+            aria-label="回到底部"
+            data-do="jump"
+            data-icon="down"
+            hidden
+          ></button>
           <span id="sync"><i></i>连接中</span>
           <button
             class="icon-btn"
@@ -96,14 +104,6 @@
         </div>
         <div class="compose-wrap">
           <div class="content">
-            <button
-              id="jump"
-              class="icon-btn"
-              aria-label="回到底部"
-              data-do="jump"
-              data-icon="down"
-              hidden
-            ></button>
             <form id="compose">
               <div id="preview-hint" hidden>
                 <span data-icon="layer"></span>仅生成计划，确认后由设备执行
@@ -179,6 +179,14 @@
             <small id="queue-count"></small>
           </div>
           <div id="queue"></div>
+        </section>
+        <section id="note-box" hidden>
+          <button class="note-button" data-do="edit-note" title="编辑本对话约定">
+            <span class="panel-head"
+              ><b>本对话约定</b><span class="space"></span><span data-icon="edit"></span
+            ></span>
+            <span id="note-text"></span><small id="note-version"></small>
+          </button>
         </section>
         <section class="mem-section">
           <div class="panel-head">

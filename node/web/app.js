@@ -206,6 +206,7 @@ async function sync(force = false) {
       }
       drawThreads();
       drawMemories();
+      drawNote();
       drawQueue();
       drawMessages();
       drawTitle();
@@ -577,6 +578,7 @@ function routeDetails(t) {
     h(t.planner || "等待路由") +
     "</div>" +
     modelUsage(t) +
+    routingComparison(t) +
     trace(t) +
     "</div></details>"
   );
@@ -716,7 +718,7 @@ function editMemory(memory) {
   const id = memory?.id || "";
   modal(
     id ? "编辑共享记忆" : "添加共享记忆",
-    '<p>每次生成对话和文档时都会用到这条记忆。请勿存储密码或密钥。</p><textarea id="memory-text" aria-label="记忆内容" maxlength="400" rows="5" placeholder="例如：写项目周报时，先列出结论和风险。">' +
+    '<p>所有对话生成回答和文档时都会使用这条记忆。请勿存储密码或密钥。</p><textarea id="memory-text" aria-label="记忆内容" maxlength="400" rows="5" placeholder="例如：写项目周报时，先列出结论和风险。">' +
       h(memory?.text || "") +
       '</textarea><div id="validation" role="alert"></div>',
     (id ? '<button class="danger" data-do="remove-memory" data-id="' + id + '">删除</button>' : "") +
@@ -853,6 +855,10 @@ async function act(btn) {
     return;
   }
   switch (op) {
+    case "edit-note":
+      return editNote();
+    case "save-note":
+      return saveNote();
     case "preview":
       setPreview(!previewMode);
       $("prompt").focus();
