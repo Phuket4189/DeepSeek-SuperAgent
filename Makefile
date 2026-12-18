@@ -5,6 +5,7 @@ LDFLAGS = -s -w
 .PHONY: test race build mac windows linux
 
 test:
+	$(PYTHON) evals/replay.py
 	$(PYTHON) -m unittest discover -s tests -v
 	$(GO) test ./...
 	$(GO) vet ./...
@@ -33,3 +34,7 @@ windows:
 web-test:
 	npm --prefix tests/web ci --ignore-scripts --no-fund --no-audit
 	npm --prefix tests/web test
+
+.PHONY: eval
+eval:
+	$(PYTHON) evals/replay.py

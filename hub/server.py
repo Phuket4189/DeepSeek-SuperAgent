@@ -41,9 +41,9 @@ class Hub:
                 if catalog.restore(s, t):
                     s.schedule()
                     return
-            text = t["text"]
-            review = bool(plans.PREVIEW.match(text))
             has_file = bool(t["filename"])
+            text = plans.positive_request(t["text"], has_file)
+            review = bool(plans.PREVIEW.match(text))
             compiled = plans.local(text, has_file, t["requested"], t["source"])
             mode = "本地规划"
             if review and not has_file:

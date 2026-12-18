@@ -35,11 +35,11 @@ SAVE = re.compile(
 REVIEW = re.compile(r"复核|二次校验|验证(?:最终|生成|交付|报告|产物)|verify", re.I)
 FILE = re.compile(r"附件|表格|文件|csv|tsv|file", re.I)
 SPLIT = re.compile(
-    r"、(?=(?:在|由|让)?\s*(?:mac|linux|windows|win|ubuntu|苹果))|[，。；;,\n]|(?:然后|最后|接着|再由|再让|同时让|并由|随后|并在|再在|再将|并将|并把|同时在|之后由|->|→)|\b(?:then|and then)\b",
+    r"、(?=(?:在|由|让)?\s*(?:mac|linux|windows|win|ubuntu|苹果))|[，。；;,\n]|(?:然后|最后|接着|再由|再让|同时让|并由|随后|并在|再在|再将|并将|并把|同时在|之后由|后由|->|→)|\b(?:then|and then)\b",
     re.I,
 )
 NO_ACTION = re.compile(
-    r"不要|禁止|别再|不需要|无需|不用|暂不|不必|别写|do not|don't", re.I
+    r"不要|禁止|别再|不需要|无需|不用|暂不|不必|别写|不允许|别保存|do not|don't", re.I
 )
 
 
@@ -116,6 +116,68 @@ def checked(raw, has_file, requested="auto"):
     return steps
 
 
+NEGATIVE_CLAUSE = re.compile(
+    r"^(?:请|也|但|并|且|还|同时|还是|然后|另外|注意|切记|务必|再|更|千万|\s)*(?:不要|禁止|别再|不需要|无需|不用|暂不|不必|别|不允许|do not|don't)\s*(.*)$",
+    re.I,
+)
+OPERATIONS = {
+    "analyze": STATS,
+    "hash": DIGEST,
+    "publish": re.compile(SAVE.pattern + "|写报告|写文件", re.I),
+    "benchmark": BENCH,
+    "verify": REVIEW,
+    "system": INFO,
+    "selftest": re.compile("自测|selftest", re.I),
+}
+
+
+def positive_request(text, has_file):
+    """Strip only separate, unambiguous prohibitions. Never guess a conflicting action."""
+    if not NO_ACTION.search(text) or MEM.match(text):
+        return text
+    prefix = "/plan " if PREVIEW.match(text) else ""
+    body = PREVIEW.sub("", text)
+    kept = []
+    forbidden = set()
+    for part in re.split(r"[，。；;,\n]", body):
+        segment = part.strip()
+        if not segment:
+            continue
+        m = NEGATIVE_CLAUSE.match(segment)
+        if not m:
+            if NO_ACTION.search(segment) and (
+                has_file or any(rx.search(segment) for rx in OPERATIONS.values())
+            ):
+                raise PlanError("操作和限制混在同一句中，请分开说明需要执行的步骤")
+            kept.append(segment)
+            continue
+        negative = m.group(1)
+        kinds = {k for k, rx in OPERATIONS.items() if rx.search(negative)}
+        if re.search(r"提及|谈|赘述|长篇|废话|寒暄|解释原因", negative):
+            # A writing preference still belongs in the model prompt.
+            continue
+        if not kinds or any(re.search(p, negative, re.I) for p in ALIAS.values()):
+            raise PlanError("排除的操作或设备不明确，请只列出要执行的目标")
+        forbidden.update(kinds)
+    positive = "，".join(kept)
+    if not positive or any(OPERATIONS[k].search(positive) for k in forbidden):
+        raise PlanError("没有明确的可执行步骤，或要求相互冲突")
+    if (
+        forbidden
+        and has_file
+        and not (STATS.search(positive) or DIGEST.search(positive))
+    ):
+        raise PlanError("请明确指定附件需要的统计或校验操作")
+    if forbidden and not has_file:
+        if (
+            prefix
+            or not any(rx.search(positive) for rx in OPERATIONS.values())
+            or ("benchmark" in forbidden and re.search(r"巡检|/report", positive))
+        ):
+            raise PlanError("无法确认排除条件，请列出需要执行的步骤")
+    return prefix + positive
+
+
 def local(text, has_file, requested, source):
     """Recognize deterministic compound instructions without sending attachments to an LLM."""
     preview = bool(PREVIEW.match(text))
@@ -181,7 +243,10 @@ def local(text, has_file, requested, source):
                 tools.append("system")
         if REVIEW.search(chunk):
             outputs.append(("verify", target))
-        if SAVE.search(chunk) and not REVIEW.search(chunk):
+        if SAVE.search(chunk) and (
+            not REVIEW.search(chunk)
+            or SAVE.search(chunk).start() < REVIEW.search(chunk).start()
+        ):
             # "汇总数据" on its own is an analysis request.
             if not (has_file and chunk == "汇总数据"):
                 outputs.append(("publish", target if not tools or named else "auto"))

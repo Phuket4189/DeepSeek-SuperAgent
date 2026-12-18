@@ -256,3 +256,16 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
             self.finish(n, j, json.dumps(value))
         self.assertEqual(self.s.task(t)["status"], "failed")
         self.assertIn("回归自测未通过", self.s.task(t)["output"])
+
+    async def test_exclusions_do_not_create_unrequested_side_effects(self):
+        t = await self.submit("仅计算 SHA256，不要保存文件")
+        self.assertEqual(self.s.task(t)["action"], "hash")
+        other = await self.submit("请分析附件，不用校验，也别写报告")
+        self.assertEqual(self.s.task(other)["action"], "analyze")
+        no = await self.submit("请计算校验值，不要校验")
+        self.assertEqual(self.s.task(no)["status"], "failed")
+        self.assertEqual(self.s.task(no)["jobs"], [])
+        ambiguous = await self.submit("不要在 Windows 运行，统计附件")
+        self.assertEqual(self.s.task(ambiguous)["status"], "failed")
+        self.assertEqual(self.s.task(ambiguous)["jobs"], [])
+        self.ai.complete.assert_not_called()

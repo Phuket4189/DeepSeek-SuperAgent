@@ -1,0 +1,32 @@
+{"id":1,"prompt":"查看三台电脑的系统版本","file":false,"expect":"system:all"}
+{"id":2,"prompt":"在本机跑 CPU 基准测试","file":false,"expect":"benchmark:mac"}
+{"id":3,"prompt":"在另一台机器上检查磁盘","file":false,"expect":"system:remote"}
+{"id":4,"prompt":"检查有 GPU 的电脑，告诉我显存","file":false,"expect":"system:gpu"}
+{"id":5,"prompt":"把本周工作写一份周报","file":false,"expect":"document:auto"}
+{"id":6,"prompt":"列出共享记忆","file":false,"expect":"recall:hub"}
+{"id":7,"prompt":"记住：所有设备都用中文汇报","file":false,"expect":"remember:hub"}
+{"id":8,"prompt":"/report","file":false,"expect":"report:all"}
+{"id":9,"prompt":"分析这个表格","file":true,"expect":"analyze:auto"}
+{"id":10,"prompt":"校验附件 SHA-256","file":true,"expect":"hash:auto"}
+{"id":11,"prompt":"请分析这份 CSV，校验 SHA-256，并把统计报告保存为 Markdown","file":true,"expect":"analyze:auto hash:auto publish:auto"}
+{"id":12,"prompt":"请 Linux 统计附件，Windows 计算哈希，Mac 保存报告","file":true,"expect":"analyze:linux hash:windows publish:mac"}
+{"id":13,"prompt":"请检查 Windows 显卡，在 Linux 跑 CPU 基准测试，最后在 Mac 写一份简报","file":false,"expect":"system:windows benchmark:linux publish:mac"}
+{"id":14,"prompt":"用 Linux 统计 CSV，Windows 校验哈希，Mac 汇总、Windows 复核报告","file":true,"expect":"analyze:linux hash:windows publish:mac verify:windows"}
+{"id":15,"prompt":"分析附件，计算 SHA256","file":true,"expect":"analyze:auto hash:auto"}
+{"id":16,"prompt":"统计这个 CSV，并将结果保存为 Markdown 报告","file":true,"expect":"analyze:auto publish:auto"}
+{"id":17,"prompt":"/selftest","file":false,"expect":"selftest:mac selftest:windows selftest:linux publish:auto"}
+{"id":18,"prompt":"Windows 检查显存，Linux 跑分，Mac 保存，最后复核报告","file":false,"expect":"system:windows benchmark:linux publish:mac verify:auto"}
+{"id":19,"prompt":"你好","file":false,"expect":"chat:auto"}
+{"id":20,"prompt":"翻译成中文：good morning","file":false,"expect":"chat:auto"}
+{"id":21,"prompt":"改写这一句让它更简短","file":false,"expect":"chat:auto"}
+{"id":22,"prompt":"刚才说的代号是什么？","file":false,"expect":"chat:auto"}
+{"id":23,"prompt":"在 Linux 分析附件并计算哈希，再交给 Mac 汇总报告","file":true,"expect":"analyze:linux hash:linux publish:mac"}
+{"id":24,"prompt":"让 Linux 统计，Windows 校验，Mac 汇总并复核","file":true,"expect":"analyze:linux hash:windows publish:mac verify:mac"}
+{"id":25,"prompt":"检查 Windows 的硬件，再由 Linux 生成报告","file":false,"expect":"system:windows publish:linux"}
+{"id":26,"prompt":"Windows 查显卡，Linux 跑分，最后请 Mac 保存统计报告","file":false,"expect":"system:windows benchmark:linux publish:mac"}
+{"id":27,"prompt":"仅计算 SHA256，不要保存文件","file":true,"expect":"hash:auto"}
+{"id":28,"prompt":"请分析附件，不用校验，也别写报告","file":true,"expect":"analyze:auto"}
+{"id":29,"prompt":"请解释 CPU 和显卡的区别","file":false,"expect":"chat:auto"}
+{"id":30,"prompt":"帮我把文本翻译成英文，然后保存为 Markdown 文档","file":false,"expect":"document:auto"}
+{"id":31,"prompt":"请 Windows 和 Linux 分别跑分，最后在 Mac 保存报告","file":false,"expect":"benchmark:linux benchmark:windows publish:mac"}
+{"id":32,"prompt":"在 Windows 检查显卡后由 Linux 汇总，不要执行基准测试","file":false,"expect":"system:windows publish:linux"}
