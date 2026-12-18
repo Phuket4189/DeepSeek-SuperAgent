@@ -38,3 +38,7 @@ web-test:
 .PHONY: eval
 eval:
 	$(PYTHON) evals/replay.py
+
+.PHONY: integration
+integration:
+	GO="$(GO)" $(PYTHON) evals/contract.py
