@@ -28,3 +28,8 @@ linux:
 windows:
 	mkdir -p build
 	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(GO) build -trimpath -buildvcs=false -ldflags='$(LDFLAGS)' -o build/superagent-windows-amd64.exe ./node
+
+.PHONY: web-test
+web-test:
+	npm --prefix tests/web ci --ignore-scripts --no-fund --no-audit
+	npm --prefix tests/web test
