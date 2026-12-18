@@ -24,6 +24,7 @@ const usage = "SuperAgent · 多设备共享助理\n\n" +
 	"  superagent history [--thread ID] [--json]\n" +
 	"  superagent threads | memory | remember 内容 | forget 编号\n" +
 	"  superagent task 编号 | pause 编号 | resume 编号 | retry 编号 | cancel 编号\n" +
+	"  superagent evidence 作业编号     查看执行证据\n" +
 	"  superagent download 作业编号        保存到当前目录（不覆盖已有文件）\n\n" +
 	"默认续接最近使用的对话。参数需放在正文前。"
 
@@ -98,7 +99,7 @@ func showTask(t Object) {
 			if dest == "" {
 				dest = j["required"]
 			}
-			fmt.Printf("  [%v] %v · %v · %v", j["step"], j["label"], dest, j["status"])
+			fmt.Printf("  [%v] %v · %v · %v · 作业 #%v", j["step"], j["label"], dest, j["status"], j["id"])
 			if deps, ok := j["depends"].([]any); ok && len(deps) > 0 {
 				fmt.Printf(" · 依赖 %v", deps)
 			}
@@ -255,7 +256,7 @@ func (a *agent) cli(args []string) error {
 			return err
 		}
 		return showJSON(out)
-	case "task", "forget", "cancel", "download", "pause", "resume", "retry":
+	case "task", "evidence", "forget", "cancel", "download", "pause", "resume", "retry":
 		n, err := strconv.ParseInt(body, 10, 64)
 		if err != nil || n < 1 {
 			return errors.New("请输入有效编号")

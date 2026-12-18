@@ -319,3 +319,29 @@ def control(store, node, tid, operation, check):
         "id": tid,
         "status": store.one("SELECT status FROM tasks WHERE id=?", tid)["status"],
     }
+
+
+def evidence(store, jid, check):
+    row = store.one(
+        """SELECT j.task,j.status,j.worker,j.attempt,j.reason,j.result,j.digest,
+             s.pos,s.tool,s.target,s.depends,s.attempts_before,t.status AS task_state
+             FROM workflow_steps s JOIN jobs j ON s.job=j.id JOIN tasks t ON j.task=t.id
+             WHERE j.id=?""",
+        jid,
+    )
+    check(row, "步骤不存在")
+    result = row["result"]
+    if row["tool"] == "publish" and row["task_state"] != "done":
+        result = "正在等待最终校验。"
+    return dict(
+        id=jid,
+        step=row["pos"],
+        title=TOOLS[row["tool"]],
+        status=row["status"],
+        worker=row["worker"] or row["target"],
+        reason=row["reason"],
+        depends=json.loads(row["depends"]),
+        attempt=row["attempt"] + row["attempts_before"],
+        result=result,
+        digest=row["digest"],
+    )

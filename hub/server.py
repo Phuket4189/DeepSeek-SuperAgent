@@ -180,6 +180,8 @@ class Hub:
                 state = s.state(node, data)
                 state["model"] = self.model.name
                 return state
+            if op == "evidence":
+                return workflows.evidence(s, integer(data.get("id")), check)
             if op == "task":
                 return s.task(data.get("id"))
             if op == "artifact":
