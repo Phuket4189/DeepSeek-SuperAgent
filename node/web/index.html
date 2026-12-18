@@ -1,1 +1,76 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="session" content="{{SESSION}}"><title>SuperAgent</title></head><body><h1>SuperAgent</h1><p>本地终端已启动。运行 superagent status 查看设备状态。</p></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="session" content="{{SESSION}}">
+  <title>SuperAgent · 多端工作台</title>
+  <link rel="icon" href="/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+<div id="shell">
+  <button id="scrim" aria-label="关闭侧栏" tabindex="-1"></button>
+  <aside id="nav" aria-label="对话列表">
+    <div class="brand"><img src="/logo.svg" alt="" width="33" height="33">SuperAgent<button class="icon-btn close-panel" data-do="close" data-icon="x" aria-label="关闭列表"></button></div>
+    <button class="create" data-do="new"><span data-icon="plus"></span>新建对话<kbd id="hotkey">⌘ K</kbd></button>
+    <label class="search"><span data-icon="search"></span><input type="search" placeholder="搜索对话" id="find" aria-label="搜索对话"></label>
+    <div class="nav-title"><span id="threads-label">最近对话</span><button data-do="archives" id="archive-switch" class="subtle">已归档</button></div>
+    <div id="threads" class="scroll"></div>
+    <div class="nav-bottom">
+      <div class="me" id="local"></div>
+      <button class="icon-btn" data-do="about" data-icon="help" title="关于与隐私" aria-label="关于与隐私"></button>
+    </div>
+  </aside>
+  <main>
+    <header>
+      <button class="icon-btn menu" data-do="nav" data-icon="menu" aria-label="打开对话列表"></button>
+      <h1 id="thread-title">新对话</h1>
+      <button id="thread-action" class="icon-btn" data-do="archive" data-icon="archive" hidden title="归档此对话" aria-label="归档此对话"></button>
+      <span class="space"></span>
+      <span id="sync"><i></i>连接中</span>
+      <button class="icon-btn" id="panel-toggle" data-do="inspector" data-icon="panel" title="设备与记忆" aria-label="设备与记忆"></button>
+    </header>
+    <div id="offline" role="status" hidden></div>
+    <div class="scroll" id="viewport">
+      <div id="messages" class="content" aria-live="polite"></div>
+    </div>
+    <div class="compose-wrap">
+      <div class="content">
+        <button id="jump" class="icon-btn" aria-label="回到底部" data-do="jump" data-icon="down" hidden></button>
+        <form id="compose">
+          <div id="attachment" hidden></div>
+          <textarea id="prompt" aria-label="输入任务" autocomplete="off" rows="2" maxlength="8000" placeholder="输入任务，或接着之前的对话…"></textarea>
+          <div class="toolbar">
+            <button type="button" class="icon-btn upload" data-do="attach" data-icon="clip" title="上传 UTF-8 文本、Markdown、CSV、TSV、JSON 或日志（≤192 KiB）" aria-label="添加附件"></button>
+            <input type="file" id="file" accept=".csv,.tsv,.txt,.json,.md,.log" hidden>
+            <label id="target-picker"><span data-icon="route"></span><select id="target" aria-label="选择执行端"><option value="auto">自动分配</option></select><span data-icon="chevron"></span></label>
+            <span class="space"></span>
+            <small id="chars"></small>
+            <button id="send" type="submit" data-icon="send" title="发送任务" aria-label="发送任务" disabled></button>
+          </div>
+        </form>
+        <div class="foot"><button class="subtle" data-do="about" id="model-label">DeepSeek</button><span id="foot-hint">Enter 发送 · Shift + Enter 换行</span></div>
+      </div>
+    </div>
+  </main>
+  <aside id="inspector" class="scroll" aria-label="设备与共享记忆">
+    <div class="panel-head"><h2>设备网络</h2><span id="count"></span><button data-do="close" class="icon-btn close-panel" data-icon="x" aria-label="关闭设备面板"></button></div>
+    <div id="devices"></div>
+    <section id="queue-box" hidden><div class="panel-head"><h2>进行中</h2><small id="queue-count"></small></div><div id="queue"></div></section>
+    <section class="mem-section">
+      <div class="panel-head"><h2>共享记忆</h2><span id="mem-count"></span><span class="space"></span><button class="icon-btn" data-do="add-memory" data-icon="plus" title="添加共享记忆" aria-label="添加共享记忆"></button></div>
+      <p class="muted helper">所有设备和新对话都能使用。</p>
+      <div id="memories"></div>
+    </section>
+  </aside>
+</div>
+<dialog id="modal">
+  <div class="dialog-head"><h2 id="modal-title"></h2><span class="space"></span><button class="icon-btn" data-icon="x" data-do="dismiss" aria-label="关闭窗口"></button></div>
+  <div id="modal-body"></div><div class="dialog-actions" id="modal-actions"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>
