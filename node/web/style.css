@@ -54,7 +54,7 @@ kbd{font:12px/1.4 -apple-system,"Segoe UI",sans-serif;opacity:.83;margin-left:au
 main{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0}
 header{height:68px;padding:0 29px;display:flex;align-items:center;gap:9px;flex:none;border-bottom:1px solid var(--line)}
 h1{font-size:15px;font-weight:600;letter-spacing:-.01em;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#thread-action{color:#9da5b9;width:27px;height:27px}
+#rename,#thread-action{color:#9da5b9;width:27px;height:27px}
 #sync{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:12px;color:#b87632}
 #sync.ok{color:#667487}
 #sync.ok svg{color:#30a27b}
@@ -263,3 +263,10 @@ dialog::backdrop{background:#21274655;backdrop-filter:blur(3px)}
  .starters button{padding:9px 12px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+#rename{margin-left:-3px}
+#rename svg{width:15px}
+#rename+#thread-action{margin-left:-7px}
+#modal-body input{display:block;width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);margin:14px 0 8px;color:var(--ink)}
+#modal-body input:focus{border-color:var(--ring)}
+@media(pointer:coarse){#foot-hint{display:none}}

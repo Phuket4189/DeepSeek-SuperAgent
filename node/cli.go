@@ -67,6 +67,7 @@ func showJSON(out any) error {
 func showTask(t Object) {
 	fmt.Printf("#%.0f  %s  %s → ", t["id"], t["status"], t["source"])
 	workers := []string{}
+	merge := ""
 	if jobs, ok := t["jobs"].([]any); ok {
 		for _, item := range jobs {
 			j := item.(map[string]any)
@@ -74,13 +75,21 @@ func showTask(t Object) {
 			if w == "" {
 				w = j["required"].(string)
 			}
+			if j["required"] == "merge" {
+				merge = w
+				continue
+			}
 			workers = append(workers, w)
 		}
 	}
 	if len(workers) == 0 {
 		workers = append(workers, "hub")
 	}
-	fmt.Println(strings.Join(workers, ", "))
+	if merge != "" {
+		fmt.Printf("%s → 汇总 %s\n", strings.Join(workers, ", "), merge)
+	} else {
+		fmt.Println(strings.Join(workers, ", "))
+	}
 	fmt.Println(t["text"])
 	if t["output"] != "" {
 		fmt.Println(t["output"])

@@ -41,6 +41,7 @@ let token=document.querySelector('meta[name="session"]').content;
 let state={devices:[],memories:[],threads:[],tasks:[],active:[]};
 let thread=/^#(new|main|[0-9a-f]{16})$/.test(location.hash)?location.hash.slice(1):"";
 let rev="", archived=false, loading=false, connected=false, sending=false, queued=false;
+let originalMemory="",originalThread=null;
 let attachment=null, nonce=null, generation=0, toastHandle=0, forceBottom=true;
 let previous=[], older=false, loadingOlder=false, previewTarget="";
 const expanded=new Set();
@@ -132,6 +133,7 @@ async function sync(force=false){
 }
 
 function selectThread(id,save=true){
+  if(id!==thread)nonce=null;
   thread=id;rev="";previous=[];older=false;expanded.clear();forceBottom=true;generation++;
   if(save) history.replaceState(null,"",id?"#"+id:location.pathname);
   closePanels();
@@ -147,6 +149,7 @@ function drawTitle(){
   $("thread-title").textContent=t?.title || (thread==="new"?"新对话":state.tasks[0]?.text || "共享对话");
   $("thread-title").title=$("thread-title").textContent;
   $("thread-action").hidden=!t;
+  $("rename").hidden=!t;
   $("thread-action").innerHTML=icon(t?.archived?"back":"archive",16);
   $("thread-action").title=t?.archived?"恢复对话":"归档此对话";
   $("thread-action").setAttribute("aria-label",$("thread-action").title);
@@ -317,6 +320,7 @@ function modal(title,body,actions=""){
   if(!$("modal").open)$("modal").showModal();
 }
 function editMemory(memory){
+  originalMemory=memory?.text||"";
   const id=memory?.id||"";
   modal(id?"编辑共享记忆":"添加共享记忆",
     '<p>每次生成对话和文档时都会用到这条记忆。请勿存储密码或密钥。</p><textarea id="memory-text" aria-label="记忆内容" maxlength="400" rows="5" placeholder="例如：写项目周报时，先列出结论和风险。">'+h(memory?.text||"")+'</textarea><div id="validation" role="alert"></div>',
@@ -361,8 +365,8 @@ async function submit(e){
   nonce=nonce||crypto.randomUUID();
   try{
     const res=await rpc("submit",{text:original.trim()||"分析附件",file,thread:current,target,nonce});
-    if(original===$("prompt").value)fill("");
-    if(file===attachment)showFile(null);
+    if(original===$("prompt").value&&current===thread)fill("");
+    if(file===attachment&&current===thread)showFile(null);
     nonce=null;
     if(current===thread){
       archived=false;
@@ -400,6 +404,21 @@ async function act(btn){
     case "close":closePanels();return;
     case "archives":
       archived=!archived;$("find").value="";selectThread("");return;
+    case "rename":{
+      originalThread=state.threads.find(t=>t.id===thread);
+      if(!originalThread)return;
+      modal("修改对话名称",'<input id="new-title" maxlength="80" aria-label="对话名称" autocomplete="off"><div id="validation" role="alert"></div>',
+        '<span class="space"></span><button class="neutral" data-do="dismiss">取消</button><button class="primary" data-do="save-title">保存</button>');
+      const input=$("new-title"); input.value=originalThread.title;input.focus();input.select();
+      input.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing&&e.keyCode!==229)$("modal-actions").querySelector(".primary").click()};
+      return;
+    }
+    case "save-title":{
+      if(!originalThread)return;
+      try{await rpc("rename",{thread:originalThread.id,title:$("new-title").value.trim(),expected:originalThread.title})}
+      catch(e){$("validation").textContent=e.message;return}
+      $("modal").close();notify("对话名称已同步");sync(true);return;
+    }
     case "archive":{
       const t=state.threads.find(t=>t.id===thread);
       if(!t)return;
@@ -426,13 +445,13 @@ async function act(btn){
     case "save-memory":{
       const text=$("memory-text").value.trim();
       if(!text){$("validation").textContent="记忆内容不能为空";return}
-      try{await rpc("memory",id?{id,text}:{text})}catch(e){$("validation").textContent=e.message;return}
+      try{await rpc("memory",id?{id,text,expected:originalMemory}:{text})}catch(e){$("validation").textContent=e.message;return}
       $("modal").close();notify("记忆已同步");sync(true);return;
     }
     case "remove-memory":
-      modal("删除这条记忆？","<p>所有设备会同步删除这条共享记忆。历史对话中的原文会保留。</p>",
+      modal("删除这条记忆？",'<p>所有设备会同步删除这条共享记忆。历史对话中的原文会保留。</p><div id="validation" role="alert"></div>',
         '<span class="space"></span><button class="neutral" data-do="dismiss">取消</button><button class="danger" data-do="forget" data-id="'+id+'">确认删除</button>');return;
-    case "forget":await rpc("forget",{id});$("modal").close();notify("共享记忆已删除");sync(true);return;
+    case "forget":try{await rpc("forget",{id,expected:originalMemory})}catch(e){$("validation").textContent=e.message;return}$("modal").close();notify("共享记忆已删除");sync(true);return;
     case "about":
       modal("关于 SuperAgent",'<p>从任何一台设备输入需求。选择自动分配后，会根据在线状态、工具、负载和会话记录派工。点击回复上方的设备名称可以看到执行过程。</p>'+
         '<h3>能做什么</h3><p>对话、生成 Markdown 文档、设备检查、固定 CPU 基准测试、联合巡检报告、文本或表格统计、SHA-256 校验。文档保存到执行端的 ~/.superagent/outputs，也可以在对话中下载。没有任意命令执行权限。</p>'+
