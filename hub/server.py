@@ -10,7 +10,7 @@ from pathlib import Path
 
 from db import MAX_RESULT, Store, UserError, check
 from model import Model, ModelError
-from routing import LABELS, scope, simple_action
+from routing import LABELS, refine_scope, scope, simple_action
 
 log = logging.getLogger("superagent")
 FRAME = 8 * 1024 * 1024
@@ -50,6 +50,7 @@ class Hub:
                 except (ModelError, TimeoutError):
                     action = "chat"
                     planner = "规则回退"
+            dest = refine_scope(text, t["requested"], dest, action)
             with s.db:
                 s.planned(t, action, dest, prefer, planner)
                 s.schedule()

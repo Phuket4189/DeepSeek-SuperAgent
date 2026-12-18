@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-var tools = []string{"chat", "system", "benchmark", "document", "analyze", "hash"}
+var tools = []string{"chat", "system", "benchmark", "document", "analyze", "hash", "report"}
 
 func commandText(path string, args ...string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)

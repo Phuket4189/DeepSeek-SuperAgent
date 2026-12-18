@@ -30,12 +30,12 @@ if(!/Mac|iPhone|iPad/.test(navigator.platform)) $("hotkey").textContent="Ctrl K"
 const statuses={pending:"排队中",planning:"规划中",waiting:"等待设备",running:"执行中",done:"已完成",failed:"失败",cancelled:"已取消"};
 const actions={chat:"对话",system:"设备检查",benchmark:"基准测试",document:"生成文档",analyze:"附件分析",hash:"文件校验",recall:"共享记忆",remember:"共享记忆",report:"协作报告"};
 const systems={mac:"macOS",windows:"Windows",linux:"Linux"};
-const roles={...systems,hub:"协调服务",auto:"自动分配",gpu:"独立显卡",all:"全部设备",remote:"其他设备"};
+const roles={...systems,hub:"协调服务",merge:"汇总设备",auto:"自动分配",gpu:"独立显卡",all:"全部设备",remote:"其他设备"};
 const starters=[
   ["layer","对比三台电脑","查看三台电脑的系统版本、CPU、内存、磁盘和显卡配置"],
   ["cpu","检查独立显卡","检查有 GPU 的电脑，告诉我显卡型号和显存"],
   ["doc","生成项目简报","根据共享记忆，生成一份简短的项目介绍文档，保存为 Markdown 文件"],
-  ["bolt","比较 CPU 表现","分别在三台电脑上运行 CPU 基准测试"]
+  ["bolt","生成联合巡检报告","请给三台电脑做一次硬件和性能巡检，汇总生成一份 Markdown 报告。"]
 ];
 let token=document.querySelector('meta[name="session"]').content;
 let state={devices:[],memories:[],threads:[],tasks:[],active:[]};
@@ -193,7 +193,7 @@ function drawDevices(){
       '<span class="status '+(d.online?d.active?"busy":"online":"")+'"><i></i>'+text+'</span></div>'+
       '<div class="device-details"><span>'+spec+'</span><span>'+(d.online?"CPU "+Math.round(d.load||0)+"%":"—")+'</span></div>'+
       '<meter min="0" max="100" value="'+(d.online?Number(d.load)||0:0)+'" aria-label="CPU 负载"></meter>'+
-      (d.gpu?'<div class="gpu" title="'+h(d.gpu)+'">'+icon("cpu",13)+h(d.gpu.replace("NVIDIA GeForce ","").replace(" Laptop GPU","").replace(", 4096 MiB"," · 4 GiB"))+'</div>':'');
+      (d.gpu?'<div class="gpu" title="'+h(d.gpu)+'">'+icon("cpu",13)+h(d.gpu.replace("NVIDIA GeForce ","").replace(" Laptop GPU","").replace(/, (\d+) MiB/,(_,n)=>" · "+Number((n/1024).toFixed(1))+" GiB"))+'</div>':'');
   }
 }
 function drawMemories(){
@@ -263,7 +263,7 @@ function trace(t){
   return '<ol class="trace">'+t.events.map(e=>'<li><time>'+clock(e.ts)+'</time><b>'+h(label(e.device))+'</b><span>'+h(e.detail)+'</span></li>').join("")+'</ol>';
 }
 function routeDetails(t){
-  const workers=t.jobs.map(j=>j.worker||j.required);
+  const workers=[...new Set(t.jobs.filter(j=>j.required!=="merge").map(j=>j.worker||j.required))];
   const destination=workers.map(label).join("、")||(!isFinal(t)?"正在路由":"协调服务");
   const complete=t.status==="done";
   return '<details class="route-detail" data-task="'+t.id+'" '+(expanded.has(t.id)?"open":"")+'>'+
@@ -435,7 +435,7 @@ async function act(btn){
     case "forget":await rpc("forget",{id});$("modal").close();notify("共享记忆已删除");sync(true);return;
     case "about":
       modal("关于 SuperAgent",'<p>从任何一台设备输入需求。选择自动分配后，会根据在线状态、工具、负载和会话记录派工。点击回复上方的设备名称可以看到执行过程。</p>'+
-        '<h3>能做什么</h3><p>对话、生成 Markdown 文档、设备检查、固定 CPU 基准测试、文本或表格统计、SHA-256 校验。文档保存到执行端的 ~/.superagent/outputs，也可以在对话中下载。没有任意命令执行权限。</p>'+
+        '<h3>能做什么</h3><p>对话、生成 Markdown 文档、设备检查、固定 CPU 基准测试、联合巡检报告、文本或表格统计、SHA-256 校验。文档保存到执行端的 ~/.superagent/outputs，也可以在对话中下载。没有任意命令执行权限。</p>'+
         '<h3>数据去向</h3><p>三台受信设备共用云端数据库。对话和文档会将任务、共享记忆和部分历史发给配置的第三方模型。附件仅供云端存储和执行端分析，正文不送给模型。不要输入账号密码或 API 密钥。</p>'+
         '<p>当前模型 · '+h(state.model||"等待连接")+'</p>',
         '<span class="space"></span><button class="primary" data-do="dismiss">知道了</button>');return;

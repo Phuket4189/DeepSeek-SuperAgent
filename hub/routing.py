@@ -13,6 +13,7 @@ ACTIONS = {
     "system": "设备检查",
     "benchmark": "CPU 基准测试",
     "document": "生成文档",
+    "report": "协作巡检报告",
     "hash": "文件校验",
     "analyze": "文件分析",
     "remember": "写入记忆",
@@ -89,7 +90,7 @@ def scope(text, requested, source):
     ):
         return "remote"
     if re.search(
-        r"有(?:独显|显卡|GPU)|带(?:独显|显卡|GPU)|NVIDIA|CUDA|英伟达|显存",
+        r"(?:有|带)\s*(?:独显|显卡|GPU)|NVIDIA|CUDA|英伟达|显存|独立显卡",
         text,
         re.IGNORECASE,
     ):
@@ -108,6 +109,15 @@ def simple_action(text, has_file):
         return "remember"
     if RECALL.match(text):
         return "recall"
+    if re.search(r"^/report\b", text, re.I) or (
+        re.search(
+            r"巡检|体检|硬件|设备配置|主机配置|电脑配置|设备性能|CPU 基准", text, re.I
+        )
+        and re.search(r"生成|汇总|整理|写|导出|输出|给我|形成|保存|出一份", text)
+        and re.search(r"报告|文档|简报|结果表|对比表|\.md\b|markdown", text, re.I)
+        and not QUESTION.search(text)
+    ):
+        return "report"
     if re.search(r"^(?:/system|/info|/status)\b", text, re.IGNORECASE):
         return "system"
     if re.search(
@@ -116,7 +126,10 @@ def simple_action(text, has_file):
         re.IGNORECASE,
     ) and not QUESTION.search(text):
         return "benchmark"
-    if DOC.search(text) and not QUESTION.search(text):
+    if DOC.search(text) and (
+        not QUESTION.search(text)
+        or re.search(r"保存为|存为|生成.{0,18}(文件|文档)|导出为", text)
+    ):
         return "document"
     if (
         (
@@ -179,3 +192,28 @@ def rank(task, required, nodes, busy, previous, attempted, now):
         why.append("CPU 负载 " + str(round(load)) + "%")
         candidates.append((round(score, 2), name, " · ".join(why)))
     return sorted(candidates, reverse=True)
+
+
+def refine_scope(text, requested, dest, action):
+    """Mentioning multiple platforms in a question should not multiply model charges."""
+    if requested != "auto":
+        return requested
+    if (
+        action == "report"
+        and dest == "auto"
+        and re.search(r"^/report\b|联合|协作|全网|跨端|跨设备", text, re.I)
+    ):
+        return "all"
+    if action in ("chat", "document") and (dest == "all" or "," in dest):
+        if not re.search(
+            r"分别(?:在|让)|各自(?:运行|执行|写|生成|回答)|每台.{0,8}各.{0,4}(?:执行|生成|保存)|每台(?:电脑|设备|机器|终端)?(?:都|各)(?:回答|生成|写|保存)",
+            text,
+        ):
+            return "auto"
+    if (
+        action in ("chat", "document")
+        and dest == "gpu"
+        and not re.search(r"在|使用|用有|交给|分配", text)
+    ):
+        return "auto"
+    return dest

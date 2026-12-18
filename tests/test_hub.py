@@ -34,7 +34,7 @@ def metrics(node):
         ram_mb=8192,
         free_gb=24,
         gpu="Test discrete GPU" if node == "windows" else "",
-        tools=["system", "benchmark", "hash", "document", "chat", "analyze"],
+        tools=["system", "benchmark", "hash", "document", "chat", "analyze", "report"],
     )
 
 
@@ -270,6 +270,54 @@ class TestHub(unittest.IsolatedAsyncioTestCase):
         await self.schedule()
         self.assertEqual(self.take("windows")["task"], t["id"])
         self.assertEqual(self.take("linux")["task"], other["id"])
+
+    async def test_shared_inspection_waits_for_all_samples_and_routes_one_document(
+        self,
+    ):
+        tid = self.submit(
+            "请给三台电脑做一次硬件和性能巡检，汇总生成一份 Markdown 报告。"
+        )["id"]
+        await self.schedule()
+        for i, node in enumerate(LABELS):
+            j = self.take(node)
+            self.assertEqual(j["action"], "report")
+            self.assertNotIn("samples", j)
+            raw = json.dumps(
+                dict(
+                    System=node,
+                    GPU="",
+                    Cores=8,
+                    Load=15,
+                    RamMB=8192,
+                    FreeGB=12,
+                    Micros=17000,
+                    Primes=348513,
+                )
+            )
+            self.finish(node, j, raw)
+            self.assertEqual(len(self.s.task(tid)["jobs"]), 3 if i < 2 else 4)
+        await self.schedule()
+        worker = self.s.task(tid)["jobs"][-1]["worker"]
+        merge = self.take(worker)
+        self.assertEqual(len(merge["samples"]), 3)
+        self.finish(
+            worker, merge, "checked", digest=hashlib.sha256(b"checked").hexdigest()
+        )
+        self.assertEqual(self.s.task(tid)["output"], "checked")
+        self.hub.model.plan.assert_not_called()
+
+    async def test_bad_inspection_not_published(self):
+        tid = self.submit("/report", target="linux")["id"]
+        await self.schedule()
+        self.finish("linux", self.take("linux"), "{}")
+        self.assertEqual(self.s.task(tid)["status"], "failed")
+        self.assertEqual(len(self.s.task(tid)["jobs"]), 1)
+
+    async def test_mentioning_platforms_does_not_repeat_inference(self):
+        tid = self.submit("解释一下 Mac、Windows 和 Linux 的区别")["id"]
+        await self.schedule()
+        self.assertEqual(self.s.task(tid)["target"], "auto")
+        self.assertEqual(len(self.s.task(tid)["jobs"]), 1)
 
     def test_intent_patterns(self):
         self.assertEqual(simple_action("比较三台电脑的系统版本", False), "system")

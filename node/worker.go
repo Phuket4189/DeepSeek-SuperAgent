@@ -12,6 +12,7 @@ import (
 )
 
 type job struct {
+	Samples                                         []sample
 	ID, Task                                        int64
 	Text, Filename, Filetext, Lease, Action, Source string
 }
@@ -114,6 +115,21 @@ func (a *agent) work(ctx context.Context, j job) {
 }
 func (a *agent) execute(ctx context.Context, j job) (string, string, error) {
 	switch j.Action {
+	case "report":
+		if j.Samples == nil {
+			out, err := a.inspect()
+			return out, "", err
+		}
+		text, err := renderReport(j.Samples, time.Now())
+		if err != nil {
+			return "", "", err
+		}
+		if ctx.Err() != nil {
+			return "", "", ctx.Err()
+		}
+		file := fmt.Sprintf("task-%d-%s.md", j.Task, a.identity())
+		digest, err := writeDocument(a.root, file, text)
+		return text, digest, err
 	case "system":
 		d := a.metrics(false)
 		host, _ := os.Hostname()
