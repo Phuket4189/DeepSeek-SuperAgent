@@ -21,6 +21,7 @@ class Hub:
         self.store = store
         self.model = model
         self.background = set()
+        self.sessions = set()
         self.inference = {}
 
     def spawn(self, coro):
@@ -133,6 +134,9 @@ class Hub:
         return await self.infer(node, data)
 
     async def handle(self, reader, writer):
+        handler = asyncio.current_task()
+        self.sessions.add(handler)
+        handler.add_done_callback(self.sessions.discard)
         connected = set()
         session = uuid.uuid4().hex
         node = ""
@@ -198,10 +202,12 @@ class Hub:
                 and self.store.nodes[node]["session"] == session
             ):
                 self.store.nodes[node]["seen"] = 0
-            for task in list(connected):
+            children = list(connected)
+            for task in children:
                 task.cancel()
             writer.close()
             try:
+                await asyncio.gather(*children, return_exceptions=True)
                 await writer.wait_closed()
             except (OSError, ConnectionError):
                 pass
@@ -221,9 +227,14 @@ async def main():
     async with server:
         worker = asyncio.create_task(hub.scheduler())
         await stop.wait()
-        worker.cancel()
-        for task in list(hub.background):
+        # Close established sessions before Server.wait_closed() waits on their transports.
+        server.close()
+        if hasattr(server, "close_clients"):
+            server.close_clients()
+        pending = [worker, *hub.sessions, *hub.background]
+        for task in pending:
             task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
     hub.store.db.close()
 
 

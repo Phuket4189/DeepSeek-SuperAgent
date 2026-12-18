@@ -35,8 +35,16 @@ case "$(uname -s)" in
         /usr/bin/plutil -insert ProcessType -string Background "$plist"
         /usr/bin/plutil -lint "$plist"
         domain="gui/$(id -u)"
-        launchctl bootout "$domain/$label" 2>/dev/null || true
-        launchctl bootstrap "$domain" "$plist"
+        if launchctl print "$domain/$label" >/dev/null 2>&1; then
+            launchctl bootout "$domain/$label"
+        fi
+        # launchd can return from bootout just before it releases the service name.
+        retries=0
+        until launchctl bootstrap "$domain" "$plist"; do
+            retries=$((retries + 1))
+            [ "$retries" -lt 5 ] || exit 1
+            sleep 1
+        done
         ;;
     Linux)
         mkdir -p "$HOME/.config/systemd/user"
