@@ -155,7 +155,7 @@ def target_list(target):
     return [target]
 
 
-def rank(task, required, nodes, busy, previous, attempted, now):
+def rank(task, required, nodes, busy, previous, attempted, now, reliability=None):
     """Order online, compatible, available devices. No soft score can bypass a constraint."""
     candidates = []
     for name, info in nodes.items():
@@ -192,7 +192,15 @@ def rank(task, required, nodes, busy, previous, attempted, now):
         score -= load * 0.46
         if name in attempted:
             score -= 120
-        score += min(12, max(0, now - info.get("last_job", 0)) / 10)
+            why.append("此前尝试过此设备")
+        idle = min(12, max(0, now - info.get("last_job", 0)) / 10)
+        score += idle
+        observed = (reliability or {}).get(name)
+        if observed and observed["penalty"]:
+            score -= observed["penalty"]
+            why.append(
+                f"同类任务近 {observed['count']} 次有 {observed['expired']} 次超时，扣 {observed['penalty']:g} 分"
+            )
         why.append("CPU 负载 " + str(round(load)) + "%")
         candidates.append((round(score, 2), name, " · ".join(why)))
     return sorted(candidates, reverse=True)

@@ -9,6 +9,7 @@ import time
 import uuid
 
 import catalog
+import reliability
 import usage
 import workflows
 from reports import checked_sample, destination
@@ -70,6 +71,7 @@ class Store:
         usage.install(self.db)
         workflows.install(self.db)
         catalog.install(self.db)
+        reliability.install(self.db)
         self.nodes = {}
         self.epoch = uuid.uuid4().hex[:12]
         self.rev = 0
@@ -338,6 +340,7 @@ class Store:
             "SELECT * FROM jobs WHERE status IN ('assigned','running') AND deadline<=?",
             now,
         ):
+            reliability.record(self, job, now, True)
             self.event(
                 job["task"], "expired", job["worker"], "执行租约超时，已撤销旧分配"
             )
@@ -350,6 +353,7 @@ class Store:
                 )
                 self.aggregate(job["task"])
         nodes = self.devices()
+        performance = {}
         busy = {n for n, d in nodes.items() if d["active"]}
         for job in self.rows(
             """SELECT j.*,s.tool,s.target AS target_node,s.pos FROM jobs j
@@ -378,12 +382,17 @@ class Store:
                         WHERE s.task=? AND s.tool='publish'""",
                         job["task"],
                     )
-                    if published and needed == "auto":
+                    if published and needed in ("auto", "remote"):
                         eligible = {
                             k: n
                             for k, n in eligible.items()
                             if k != published["worker"]
                         }
+            if t["action"] not in performance:
+                performance[t["action"]] = reliability.adjustment(
+                    self, t["action"], now
+                )
+            bias = performance[t["action"]]
             options = rank(
                 t,
                 needed,
@@ -392,9 +401,11 @@ class Store:
                 last and last["worker"],
                 job["tried"].split(","),
                 now,
+                bias,
             )
             if not options:
                 continue
+            reliability.remember(self, job["id"], options, bias)
             _, name, reason = options[0]
             if job["tool"]:
                 reason = f"步骤 {job['pos']} · {ACTIONS[job['tool']]} · " + reason
@@ -484,6 +495,8 @@ class Store:
             if status == "done"
             else value[:140],
         )
+        if status == "done":
+            reliability.record(self, j, utc(), False)
         self.aggregate(j["task"])
 
     def finish(self, node, d):
@@ -680,6 +693,7 @@ class Store:
         )
         if row["action"] == "workflow":
             row["jobs"] = workflows.public(self, row)
+        reliability.attach(self, row)
         row["events"] = self.rows(
             "SELECT ts,stage,device,detail FROM events WHERE task=? ORDER BY id", tid
         )
