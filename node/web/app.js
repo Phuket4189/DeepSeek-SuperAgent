@@ -6,6 +6,10 @@ const h = (s) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
   );
 const paths = {
+  folder: "M3 18V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18",
+  chart: "M4 3v17h17M9 15v-5m5 5V5m5 10V8",
+  yes: "M7 10v10H3V10zM7 10l4-5V3a2 2 0 0 1 3 2v4h5a2 2 0 0 1 2 2l-1.5 7.5A2 2 0 0 1 17.5 20H7",
+  no: "M7 14V4H3v10zM7 14l4 5v2a2 2 0 0 0 3-2v-4h5a2 2 0 0 0 2-2l-1.5-7.5A2 2 0 0 0 17.5 4H7",
   plus: "M12 5v14M5 12h14",
   x: "M6 6l12 12M18 6 6 18",
   search: "M20 20l-4-4M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0Z",
@@ -642,7 +646,7 @@ function taskCard(t) {
         icon("copy", 15) +
         "</button>"
       : "") +
-    (t.status === "done" && t.output.length <= 400 && t.action !== "remember"
+    (t.status === "done" && t.output.length <= 400 && t.action !== "remember" && !t.filename
       ? '<button class="icon-btn" data-do="pin" aria-label="保存为共享记忆" title="保存为共享记忆" data-id="' +
         t.id +
         '">' +
@@ -656,6 +660,7 @@ function taskCard(t) {
         icon("refresh", 15) +
         "</button>"
       : "") +
+    catalogActions(t) +
     "</div></div></div></article>"
   );
 }
@@ -700,6 +705,7 @@ async function earlier() {
 }
 
 function modal(title, body, actions = "") {
+  $("modal").classList.remove("wide");
   $("modal-title").textContent = title;
   $("modal-body").innerHTML = body;
   $("modal-actions").innerHTML = actions;
@@ -753,7 +759,7 @@ function showFile(item) {
     : "Enter 发送 · Shift + Enter 换行";
   refreshSend();
 }
-async function upload(file) {
+async function readInput(file) {
   if (!file) return;
   if (file.size > 192 * 1024 || !/\.(csv|tsv|json|md|log|txt)$/i.test(file.name))
     throw new Error("请选择不超过 192 KiB 的文本、CSV、TSV、JSON 或 Markdown 文件");
@@ -763,7 +769,11 @@ async function upload(file) {
   } catch {
     throw new Error("请选择 UTF-8 编码的文本");
   }
-  showFile({ name: file.name, text });
+  return { name: file.name, text };
+}
+async function upload(file) {
+  if (!file) return;
+  showFile(await readInput(file));
   $("prompt").focus();
 }
 async function submit(e) {
@@ -777,11 +787,11 @@ async function submit(e) {
   const current = thread;
   nonce = nonce || crypto.randomUUID();
   try {
-    const res = await rpc("submit", {
+    const res = await rpc(file?.artifact ? "reuse" : "submit", {
       text:
         (previewMode && !/^\/plan(?:\s|$)/i.test(original.trim()) ? "/plan " : "") +
         (original.trim() || "分析附件"),
-      file,
+      ...fromFile(file),
       thread: current,
       target,
       nonce,
@@ -830,6 +840,18 @@ async function act(btn) {
   const key = btn.dataset.id,
     id = Number(key);
   const task = () => allTasks().find((t) => t.id === id);
+  if (op.startsWith("catalog-")) {
+    btn.disabled = true;
+    try {
+      await catalogAction(op.slice(8), id, btn);
+    } catch (error) {
+      if ($("modal").open && $("validation")) $("validation").textContent = error.message;
+      else notify(error.message);
+    } finally {
+      btn.disabled = false;
+    }
+    return;
+  }
   switch (op) {
     case "preview":
       setPreview(!previewMode);

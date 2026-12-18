@@ -9,6 +9,7 @@
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
     <script defer src="/flow.js"></script>
+    <script defer src="/catalog.js"></script>
     <script defer src="/app.js"></script>
   </head>
   <body>
@@ -26,6 +27,11 @@
         <button class="create" data-do="new">
           <span data-icon="plus"></span>新建对话<kbd id="hotkey">⌘ K</kbd>
         </button>
+        <nav class="catalog-nav" aria-label="共享工作区">
+          <button data-do="catalog-files"><span data-icon="folder"></span>成果库</button>
+          <button data-do="catalog-recipes"><span data-icon="layer"></span>常用流程</button>
+          <button data-do="catalog-stats"><span data-icon="chart"></span>运行回顾</button>
+        </nav>
         <label class="search"
           ><span data-icon="search"></span
           ><input type="search" placeholder="搜索对话" id="find" aria-label="搜索对话"

@@ -32,7 +32,7 @@ func (a *agent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "GET" {
-		file, ok := map[string]string{"/": "index.html", "/app.js": "app.js", "/flow.js": "flow.js", "/style.css": "style.css", "/logo.svg": "logo.svg"}[r.URL.Path]
+		file, ok := map[string]string{"/": "index.html", "/app.js": "app.js", "/flow.js": "flow.js", "/catalog.js": "catalog.js", "/style.css": "style.css", "/logo.svg": "logo.svg"}[r.URL.Path]
 		if !ok {
 			http.NotFound(w, r)
 			return
@@ -45,7 +45,7 @@ func (a *agent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if file == "index.html" {
 			body = bytes.ReplaceAll(body, []byte("{{SESSION}}"), []byte(a.token))
 		}
-		t := map[string]string{"index.html": "text/html", "app.js": "text/javascript", "flow.js": "text/javascript", "style.css": "text/css", "logo.svg": "image/svg+xml"}[file]
+		t := map[string]string{"index.html": "text/html", "app.js": "text/javascript", "flow.js": "text/javascript", "catalog.js": "text/javascript", "style.css": "text/css", "logo.svg": "image/svg+xml"}[file]
 		h.Set("Content-Type", t+"; charset=utf-8")
 		_, _ = w.Write(body)
 		return
