@@ -16,3 +16,4 @@ func freeGB(path string) uint64 {
 	}
 	return uint64(stat.Bavail) * uint64(stat.Bsize) / (1 << 30)
 }
+func detachConsole() {}

@@ -116,6 +116,24 @@ func run() error {
 		return openURL("http://" + a.addr + "/")
 	}
 	if args[0] == "serve" {
+		if len(args) == 2 && args[1] == "--background" {
+			path := filepath.Join(a.root, "node.log")
+			if info, err := os.Stat(path); err == nil && info.Size() > 2<<20 {
+				_ = os.Rename(path, path+".old")
+			}
+			dst, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+			if err != nil {
+				return err
+			}
+			defer dst.Close()
+			log.SetOutput(dst)
+			detachConsole()
+			if err = a.serve(); err != nil {
+				log.Print(err)
+				return err
+			}
+			return nil
+		}
 		return a.serve()
 	}
 	return a.cli(args)

@@ -57,3 +57,5 @@ func osVersion() string {
 func openURL(url string) error {
 	return startOpen(sysPath("rundll32.exe"), "url.dll,FileProtocolHandler", url)
 }
+
+func detachConsole() { kernel.NewProc("FreeConsole").Call() }
