@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hub"))
 from db import Store
-from reliability import adjustment, record, HALF_LIFE, LIFETIME, WINDOW
+from reliability import HALF_LIFE, LIFETIME, WINDOW, adjustment, record
 from routing import rank
 
 

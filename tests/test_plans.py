@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "hub"))
-from plans import PlanError, Step, checked, local, model_plan
+from plans import PlanError, Step, checked, local, matches, model_plan
 
 
 class PlanTest(unittest.TestCase):
@@ -56,7 +56,7 @@ class PlanTest(unittest.TestCase):
                 False,
                 [
                     Step("system", "gpu"),
-                    Step("benchmark", "linux"),
+                    Step("benchmark", "linux", (1,)),
                     Step("publish", "mac", (1, 2)),
                 ],
             ),
@@ -123,3 +123,24 @@ class PlanTest(unittest.TestCase):
             model_plan({"steps": [{"tool": "system"}], "hidden": "x"}, "auto")
         with self.assertRaises(PlanError):
             checked([{"tool": "system", "target": "linux"}], False, "mac")
+
+    def test_explicit_order_is_not_treated_as_parallel(self):
+        ordered = local(
+            "先在 Windows 检查 GPU，然后让 Linux 跑基准，最后由 Mac 保存报告",
+            False,
+            "auto",
+            "mac",
+        )
+        mixed = local(
+            "Windows 检查 GPU，同时让 Linux 跑基准，最后由 Mac 保存报告",
+            False,
+            "auto",
+            "mac",
+        )
+        self.assertEqual(ordered[1].depends, (1,))
+        self.assertEqual(mixed[1].depends, ())
+        self.assertEqual(ordered[2].depends, (1, 2))
+        self.assertFalse(matches(ordered, mixed))
+        self.assertTrue(matches(mixed, [mixed[1], mixed[0], mixed[2]]))
+        ordered_file = local("先统计附件，再计算哈希，保存报告", True, "auto", "mac")
+        self.assertEqual(ordered_file[1].depends, (1,))

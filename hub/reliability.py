@@ -1,6 +1,7 @@
 """Recent tool delivery evidence. No prompts or model output enter this store."""
 
 import json
+
 from routing import LABELS
 
 WINDOW = 24

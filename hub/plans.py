@@ -35,7 +35,7 @@ SAVE = re.compile(
 REVIEW = re.compile(r"复核|二次校验|验证(?:最终|生成|交付|报告|产物)|verify", re.I)
 FILE = re.compile(r"附件|表格|文件|csv|tsv|file", re.I)
 SPLIT = re.compile(
-    r"、(?=(?:在|由|让)?\s*(?:mac|linux|windows|win|ubuntu|苹果))|[，。；;,\n]|(?:然后|最后|接着|再由|再让|同时让|并由|随后|并在|再在|再将|并将|并把|同时在|之后由|后由|->|→)|\b(?:then|and then)\b",
+    r"、(?=(?:在|由|让)?\s*(?:mac|linux|windows|win|ubuntu|苹果))|[，。；;,\n]|(?:然后|最后|接着|再由|再让|再交给|后交给|同时让|并由|随后|并在|再在|再将|并将|并把|同时在|之后由|后由|->|→)|\b(?:then|and then)\b",
     re.I,
 )
 NO_ACTION = re.compile(
@@ -178,6 +178,43 @@ def positive_request(text, has_file):
     return prefix + positive
 
 
+def clauses(text):
+    """Keep ordering words. A comma alone permits concurrency."""
+    start = 0
+    sequential = False
+    for match in SPLIT.finditer(text):
+        segment = text[start : match.start()].strip()
+        if segment:
+            yield segment, sequential or bool(re.match(r"^(再|待.+?后|之后)", segment))
+            sequential = False
+        marker = match.group().lower()
+        if marker.startswith(("同时", "并")):
+            sequential = False
+        elif (
+            marker
+            in (
+                "然后",
+                "接着",
+                "最后",
+                "随后",
+                "后由",
+                "之后由",
+                "后交给",
+                "then",
+                "and then",
+                "→",
+                "->",
+            )
+            or marker.startswith("再")
+            or segment.endswith(("完成后", "结束后"))
+        ):
+            sequential = True
+        start = match.end()
+    segment = text[start:].strip()
+    if segment:
+        yield segment, sequential or bool(re.match(r"^(再|待.+?后|之后)", segment))
+
+
 def local(text, has_file, requested, source):
     """Recognize deterministic compound instructions without sending attachments to an LLM."""
     preview = bool(PREVIEW.match(text))
@@ -210,11 +247,13 @@ def local(text, has_file, requested, source):
         ):
             raise PlanError("指令含排除条件，为避免误执行，请只列出要运行的步骤")
         return None
-    parts = [chunk.strip() for chunk in SPLIT.split(text) if chunk.strip()]
+    parts = list(clauses(text))
     outputs = []
     collectors = []
     explicit = []
-    for chunk in parts:
+    stages = {}
+    phase = 0
+    for chunk, sequential in parts:
         named = any(
             re.search(p, chunk, re.I)
             or (len(LABELS[n]) > 3 and LABELS[n].casefold() in chunk.casefold())
@@ -250,10 +289,13 @@ def local(text, has_file, requested, source):
             # "汇总数据" on its own is an analysis request.
             if not (has_file and chunk == "汇总数据"):
                 outputs.append(("publish", target if not tools or named else "auto"))
+        if sequential and tools and collectors:
+            phase += 1
         for tool in tools:
             for dest in target_list(target):
                 if (tool, dest) not in collectors:
                     collectors.append((tool, dest))
+                    stages[tool, dest] = phase
     if not has_file:
         # Preserve the existing joint inspection and single-tool routes.
         if len({t for t, _ in collectors}) < 2 and not (
@@ -276,7 +318,14 @@ def local(text, has_file, requested, source):
         collectors = list(
             dict.fromkeys((k, explicit[0] if n == "auto" else n) for k, n in collectors)
         )
-    raw = [dict(tool=k, target=n) for k, n in collectors]
+    raw = []
+    levels = []
+    for k, n in collectors:
+        phase = stages.get((k, n), stages.get((k, "auto"), 0))
+        previous = max((p for p in levels if p < phase), default=-1)
+        deps = [i for i, p in enumerate(levels, 1) if p == previous]
+        raw.append(dict(tool=k, target=n, depends=deps))
+        levels.append(phase)
     for tool in ("publish", "verify"):
         choices = [n for k, n in outputs if k == tool]
         if choices:
@@ -297,17 +346,28 @@ def model_plan(raw, requested):
 
 def matches(expected, actual):
     """Reject a proposal which silently drops requested work or changes a pinned device."""
-    pending = list(actual)
-    for required in sorted(expected, key=lambda s: s.target == "auto"):
-        item = next(
+    if len(expected) != len(actual):
+        return False
+    remap = {}
+    for index in sorted(
+        range(1, len(expected) + 1), key=lambda n: expected[n - 1].target == "auto"
+    ):
+        req = expected[index - 1]
+        match = next(
             (
-                x
-                for x in pending
-                if x.tool == required.tool and required.target in ("auto", x.target)
+                i
+                for i, x in enumerate(actual, 1)
+                if i not in remap.values()
+                and x.tool == req.tool
+                and req.target in ("auto", x.target)
             ),
             None,
         )
-        if item is None:
+        if match is None:
             return False
-        pending.remove(item)
-    return not pending
+        remap[index] = match
+    # A well-formed proposal may still violate "first ... then" or serialize parallel work.
+    return all(
+        {remap[d] for d in row.depends} == set(actual[remap[i] - 1].depends)
+        for i, row in enumerate(expected, 1)
+    )

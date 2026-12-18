@@ -282,7 +282,7 @@ def control(store, node, tid, operation, check):
         # Leave claimed work alone. Unclaimed leases can be safely withdrawn.
         store.db.execute(
             """UPDATE jobs SET status='waiting',lease='',worker='',deadline=0,
-          attempt=attempt-1,reason='' WHERE task=? AND status='assigned'""",
+          attempt=attempt-1,reason='',tried=substr(tried,1,max(0,length(tried)-length(worker)-1)) WHERE task=? AND status='assigned'""",
             (tid,),
         )
         status = "paused"

@@ -118,6 +118,11 @@ class WorkflowTests(unittest.IsolatedAsyncioTestCase):
         a = self.take("linux")
         await self.op(t, "pause", "windows")
         self.stats(a)
+        self.assertFalse(
+            self.s.one("SELECT tried FROM jobs WHERE task=? AND status='waiting'", t)[
+                "tried"
+            ]
+        )
         self.assertEqual(self.s.task(t)["status"], "paused")
         self.assertIsNone(self.take("windows"))
         self.s.db.close()
