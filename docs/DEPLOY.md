@@ -9,8 +9,11 @@
 ```sh
 make test
 make race
+make integration
 make build
 ```
+
+可选的 `make web-test` 使用 Node.js 24 和 npm，在 `tests/web/` 中安装测试依赖。应用运行时不需要这些依赖。
 
 `make race` 在支持 Go 竞态检测且有 C 编译器的开发机上执行。默认产物位于 `build/`。Mac 为 Apple Silicon，Linux 和 Windows 为 x86-64。其他架构可在对应电脑上运行 `go build -trimpath -o superagent ./node`。网页资源已内嵌。
 
@@ -121,8 +124,11 @@ Windows 在交互登录的目标用户会话内使用 PowerShell。脚本会注�
 4. 在第三台输入 `/report`，确认三个采样作业与一个汇总作业，下载校验过的文档。
 5. 在另一端选择同一条会话并继续提问。发送 `/memory` 可查看长期记忆。
 
+6. 打开[多步协作说明](WORKFLOWS.md)，验证并行统计、汇总、复核和 /selftest。查看三台设备的版本与功能可使用 `superagent status --json`。
+
 ## 7. 升级与密钥轮换
 
+- 建议先按第 8 节做一次快照。先更新协调服务，再更新三台终端，最后刷新已打开的网页。多步任务只分配给声明支持新协议的设备，旧终端可能导致相应步骤等待。
 - 更新云端代码后，运行 `sudo sh deploy/install-hub.sh --update`。会短暂重连，数据库保留。
 - 更新终端时，重新运行步骤 5 的对应安装脚本。请不要把新程序直接覆盖到正在使用的可执行文件上。
 - 更换模型密钥后，用 `sudoedit /etc/superagent/model.key` 保存，再执行 `sudo systemctl restart superagent-hub`。若另有使用该密钥的应用，先确认迁移顺序。
