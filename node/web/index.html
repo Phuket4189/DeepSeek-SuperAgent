@@ -8,6 +8,7 @@
     <title>SuperAgent · 多端工作台</title>
     <link rel="icon" href="/logo.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/style.css" />
+    <script defer src="/flow.js"></script>
     <script defer src="/app.js"></script>
   </head>
   <body>
@@ -98,6 +99,9 @@
               hidden
             ></button>
             <form id="compose">
+              <div id="preview-hint" hidden>
+                <span data-icon="layer"></span>仅生成计划，确认后由设备执行
+              </div>
               <div id="attachment" hidden></div>
               <textarea
                 id="prompt"
@@ -124,6 +128,15 @@
                   ><span data-icon="chevron"></span
                 ></label>
                 <span class="space"></span>
+                <button
+                  type="button"
+                  id="preview"
+                  data-do="preview"
+                  aria-pressed="false"
+                  title="让系统先列出执行步骤，确认后派工"
+                >
+                  <span data-icon="layer"></span>先规划
+                </button>
                 <small id="chars"></small>
                 <button
                   id="send"

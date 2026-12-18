@@ -10,7 +10,7 @@ test:
 	$(GO) vet ./...
 	sh -n deploy/install-hub.sh
 	sh -n deploy/install-node.sh
-	@if command -v node >/dev/null; then node --check node/web/app.js; fi
+	@if command -v node >/dev/null; then for script in node/web/*.js; do node --check "$$script" || exit 1; done; fi
 
 race:
 	$(GO) test -race ./...
