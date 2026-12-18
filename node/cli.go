@@ -23,7 +23,7 @@ const usage = "SuperAgent · 多设备共享助理\n\n" +
 	"  superagent send [同 ask] 内容     提交后立即返回编号\n" +
 	"  superagent history [--thread ID] [--json]\n" +
 	"  superagent threads | memory | remember 内容 | forget 编号\n" +
-	"  superagent task 编号 | cancel 编号\n" +
+	"  superagent task 编号 | pause 编号 | resume 编号 | retry 编号 | cancel 编号\n" +
 	"  superagent download 作业编号        保存到当前目录（不覆盖已有文件）\n\n" +
 	"默认续接最近使用的对话。参数需放在正文前。"
 
@@ -91,6 +91,32 @@ func showTask(t Object) {
 		fmt.Println(strings.Join(workers, ", "))
 	}
 	fmt.Println(t["text"])
+	if t["action"] == "workflow" {
+		for _, v := range t["jobs"].([]any) {
+			j := v.(map[string]any)
+			dest := j["worker"]
+			if dest == "" {
+				dest = j["required"]
+			}
+			fmt.Printf("  [%v] %v · %v · %v", j["step"], j["label"], dest, j["status"])
+			if deps, ok := j["depends"].([]any); ok && len(deps) > 0 {
+				fmt.Printf(" · 依赖 %v", deps)
+			}
+			if j["artifact"] != "" {
+				fmt.Printf(" · 下载编号 %v", j["id"])
+			}
+			fmt.Println()
+		}
+	}
+	if u, ok := t["usage"].(map[string]any); ok {
+		fmt.Printf("模型请求 %v 次", u["requests"])
+		if u["tokens"] != nil {
+			fmt.Printf(" · %v tokens", u["tokens"])
+		} else {
+			fmt.Print(" · 用量未完整上报")
+		}
+		fmt.Println()
+	}
 	if t["output"] != "" {
 		fmt.Println(t["output"])
 	}
@@ -200,6 +226,14 @@ func (a *agent) cli(args []string) error {
 				return fmt.Errorf("任务 #%v 已提交，可稍后查看：%w", id, err)
 			}
 			status := t["status"]
+			if status == "review" || status == "paused" {
+				if *format {
+					return showJSON(t)
+				}
+				showTask(t)
+				fmt.Printf("运行 superagent resume %v 继续，或 superagent cancel %v 取消。\n", id, id)
+				return nil
+			}
 			if status == "done" || status == "failed" || status == "cancelled" || time.Now().After(end) {
 				if *format {
 					_ = showJSON(t)
@@ -221,7 +255,7 @@ func (a *agent) cli(args []string) error {
 			return err
 		}
 		return showJSON(out)
-	case "task", "forget", "cancel", "download":
+	case "task", "forget", "cancel", "download", "pause", "resume", "retry":
 		n, err := strconv.ParseInt(body, 10, 64)
 		if err != nil || n < 1 {
 			return errors.New("请输入有效编号")

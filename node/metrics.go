@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-var tools = []string{"chat", "system", "benchmark", "document", "analyze", "hash", "report"}
+var tools = []string{"chat", "system", "benchmark", "document", "analyze", "hash", "report", "selftest", "publish", "verify"}
 
 func commandText(path string, args ...string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
@@ -34,6 +34,7 @@ func (a *agent) metrics(hello bool) Object {
 		"ram_mb": a.hw.ram, "gpu": a.hw.gpu}
 	if hello {
 		d["protocol"] = 1
+		d["workflow"] = 1
 		d["version"] = version
 		d["os"] = runtime.GOOS
 		d["tools"] = tools

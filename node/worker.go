@@ -12,6 +12,8 @@ import (
 )
 
 type job struct {
+	Step                                            int
+	InputDigest                                     string `json:"input_digest"`
 	Samples                                         []sample
 	ID, Task                                        int64
 	Text, Filename, Filetext, Lease, Action, Source string
@@ -82,6 +84,9 @@ func (a *agent) poll(ctx context.Context) {
 func (a *agent) work(ctx context.Context, j job) {
 	log.Printf("task=%d tool=%s started", j.Task, j.Action)
 	data := j.proof()
+	if j.InputDigest != "" {
+		data["input_digest"] = sha(j.Filetext)
+	}
 	result, digest, err := a.execute(ctx, j)
 	if ctx.Err() != nil {
 		return
@@ -114,7 +119,22 @@ func (a *agent) work(ctx context.Context, j job) {
 	}
 }
 func (a *agent) execute(ctx context.Context, j job) (string, string, error) {
+	if ctx.Err() != nil {
+		return "", "", ctx.Err()
+	}
+	if j.InputDigest != "" && sha(j.Filetext) != j.InputDigest {
+		return "", "", errors.New("输入摘要不匹配，未执行")
+	}
 	switch j.Action {
+	case "selftest":
+		return a.selftest(j)
+	case "publish":
+		return a.publish(j)
+	case "verify":
+		if j.InputDigest == "" {
+			return "", "", errors.New("没有可复核的输入")
+		}
+		return sha(j.Filetext), "", nil
 	case "report":
 		if j.Samples == nil {
 			out, err := a.inspect()
