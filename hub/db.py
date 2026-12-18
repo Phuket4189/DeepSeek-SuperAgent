@@ -693,6 +693,8 @@ class Store:
         )
         check(f, "文件不存在")
         check(workflows.digest(f["text"]) == f["digest"], "文件摘要不一致，已停止下载")
+        if data.get("metadata_only") is True:
+            f.pop("text")
         return f
 
     def rename(self, data):

@@ -15,7 +15,9 @@ import (
 //go:embed web/*
 var web embed.FS
 var publicOps = map[string]bool{"submit": true, "state": true, "task": true, "cancel": true,
-	"artifact": true, "memory": true, "forget": true, "archive": true, "rename": true, "pause": true, "resume": true, "retry": true, "evidence": true}
+	"artifact": true, "memory": true, "forget": true, "archive": true, "rename": true, "pause": true, "resume": true, "retry": true, "evidence": true,
+	"files": true, "copy": true, "reuse": true, "recipes": true, "replay": true,
+	"save_recipe": true, "archive_recipe": true, "feedback": true, "stats": true}
 
 func (a *agent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()

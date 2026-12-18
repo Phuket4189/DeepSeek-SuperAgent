@@ -24,6 +24,9 @@ const usage = "SuperAgent · 多设备共享助理\n\n" +
 	"  superagent history [--thread ID] [--json]\n" +
 	"  superagent threads | memory | remember 内容 | forget 编号\n" +
 	"  superagent task 编号 | pause 编号 | resume 编号 | retry 编号 | cancel 编号\n" +
+	"  superagent files | recipes | stats [--json]\n" +
+	"  superagent copy --target 设备 作业编号 | ask --artifact 作业编号 内容\n" +
+	"  superagent save-recipe 任务编号 名称 | replay [--file PATH] [--review] 流程编号\n" +
 	"  superagent evidence 作业编号     查看执行证据\n" +
 	"  superagent download 作业编号        保存到当前目录（不覆盖已有文件）\n\n" +
 	"默认续接最近使用的对话。参数需放在正文前。"
@@ -127,6 +130,9 @@ func (a *agent) cli(args []string) error {
 	flags := flag.NewFlagSet(verb, flag.ContinueOnError)
 	target := flags.String("target", "auto", "自动或指定设备")
 	file := flags.String("file", "", "UTF-8 附件")
+	artifact := flags.Int64("artifact", 0, "已交付作业编号")
+	review := flags.Bool("review", false, "复用前确认")
+	before := flags.Int64("before", 0, "查看更早的文件")
 	thread := flags.String("thread", "", "会话 ID 或 new")
 	format := flags.Bool("json", false, "以 JSON 返回结果")
 	wait := flags.Duration("wait", 3*time.Minute, "最长等待时间")
@@ -187,9 +193,57 @@ func (a *agent) cli(args []string) error {
 			fmt.Println(row["id"], row[title])
 		}
 		return nil
-	case "ask", "send":
-		if body == "" && *file == "" {
+	case "files", "recipes", "stats":
+		data := Object{}
+		if verb == "files" && *before > 0 {
+			data["before"] = *before
+		}
+		if err := a.local(verb, data, &out); err != nil {
+			return err
+		}
+		if *format || verb == "stats" {
+			return showJSON(out)
+		}
+		for _, item := range out[verb].([]any) {
+			row := item.(map[string]any)
+			if verb == "files" {
+				fmt.Printf("#%v  %s · %s · %v B · %s\n", row["id"], row["name"], row["worker"], row["bytes"], row["title"])
+			} else {
+				req := ""
+				if row["requires_file"] == float64(1) {
+					req = " · 需要附件"
+				}
+				fmt.Printf("#%v  %s · %v 步 · %v 次复用%s\n", row["id"], row["title"], len(row["steps"].([]any)), row["runs"], req)
+			}
+		}
+		if out["more"] == true {
+			fmt.Println("使用 --before 最后一条编号 查看更多")
+		}
+		return nil
+	case "save-recipe":
+		if flags.NArg() < 2 {
+			return errors.New("请指定任务编号和流程名")
+		}
+		id, err := strconv.ParseInt(flags.Arg(0), 10, 64)
+		if err != nil || id < 1 {
+			return errors.New("请输入有效任务编号")
+		}
+		if err := a.local("save_recipe", Object{"id": id, "title": strings.Join(flags.Args()[1:], " ")}, &out); err != nil {
+			return err
+		}
+		return showJSON(out)
+	case "ask", "send", "copy", "replay":
+		if *artifact < 0 {
+			return errors.New("请输入有效的作业编号")
+		}
+		if *artifact > 0 && *file != "" {
+			return errors.New("一次只能指定一个输入文件")
+		}
+		if body == "" && *file == "" && *artifact == 0 {
 			return errors.New("缺少任务正文")
+		}
+		if (*thread == "") && (verb == "replay" || verb == "copy") {
+			*thread = "new"
 		}
 		if *thread == "" {
 			var st struct{ Thread string }
@@ -213,7 +267,39 @@ func (a *agent) cli(args []string) error {
 				payload["text"] = "分析附件"
 			}
 		}
-		if err := a.local("submit", payload, &out); err != nil {
+		op := "submit"
+		if verb == "replay" || verb == "copy" {
+			id, err := strconv.ParseInt(body, 10, 64)
+			if err != nil || id < 1 {
+				return errors.New("请输入有效编号")
+			}
+			op = verb
+			delete(payload, "text")
+			payload["review"] = *review
+			if verb == "copy" {
+				if *file != "" || *artifact != 0 {
+					return errors.New("复制只需指定来源编号和目标设备")
+				}
+				*artifact = id
+			} else {
+				payload["recipe"] = id
+			}
+		}
+		if *artifact > 0 {
+			var src struct{ Digest string }
+			if err := a.local("artifact", Object{"id": *artifact, "metadata_only": true}, &src); err != nil {
+				return err
+			}
+			payload["artifact"] = *artifact
+			payload["digest"] = src.Digest
+			if op == "submit" {
+				op = "reuse"
+				if body == "" {
+					payload["text"] = "分析附件"
+				}
+			}
+		}
+		if err := a.local(op, payload, &out); err != nil {
 			return err
 		}
 		if verb == "send" {

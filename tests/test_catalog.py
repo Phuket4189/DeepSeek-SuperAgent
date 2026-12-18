@@ -96,6 +96,9 @@ class CatalogTests(unittest.IsolatedAsyncioTestCase):
         self,
     ):
         t, src = await self.file()
+        self.assertNotIn(
+            "text", await self.rpc("artifact", id=src["id"], metadata_only=True)
+        )
         req = dict(
             nonce="transfer-once",
             artifact=src["id"],
