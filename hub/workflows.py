@@ -138,7 +138,12 @@ def prepare(store, job):
     if tool not in INPUT_TOOLS:
         job.update(filename="", filetext="")
     if tool == "publish":
-        job["filetext"] = format_body(steps)
+        transferred = store.one(
+            """SELECT t.filetext FROM tasks t JOIN task_inputs i ON i.task=t.id
+                  WHERE t.id=? AND i.kind='copy'""",
+            job["task"],
+        )
+        job["filetext"] = transferred["filetext"] if transferred else format_body(steps)
     elif tool == "verify":
         prev = next(s for s in steps if s["pos"] == j["depends"][0])
         job.update(filetext=prev["result"], filename=prev["artifact"])
@@ -238,6 +243,14 @@ def advance(store, tid):
             store.event(tid, "ready", "hub", f"步骤 {j['pos']} · 前置结果齐备")
     if len(ready) == len(items):
         saved = next((j for j in items if j["tool"] == "publish"), None)
+        if saved and store.one(
+            "SELECT 1 FROM task_inputs WHERE task=? AND kind='copy'", tid
+        ):
+            return store.terminal(
+                tid,
+                "done",
+                f"文件已保存到 {LABELS[saved['worker']]}，原件与副本的 SHA-256 一致。",
+            )
         return store.terminal(
             tid, "done", saved["result"] if saved else format_body(items)
         )
@@ -305,6 +318,10 @@ def control(store, node, tid, operation, check):
                     started=0,deadline=0,result='',digest='',artifact='' WHERE id=?""",
                 (j["id"],),
             )
+        store.db.execute(
+            "UPDATE feedback SET rating='clear',reason='',revision=revision+1 WHERE task=?",
+            (tid,),
+        )
         status = "waiting"
         detail = f"重试 {len(failed)} 个失败步骤，复用 {sum(j['status'] == 'done' for j in items)} 个结果"
     else:

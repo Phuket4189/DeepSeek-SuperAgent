@@ -8,10 +8,12 @@ import sqlite3
 import time
 import uuid
 
+import catalog
 import usage
 import workflows
 from reports import checked_sample, destination
 from routing import ACTIONS, LABELS, MEM, SECRET, SYSTEMS, rank, target_list
+from validation import UserError, check, integer, string
 
 LEASE = 22
 RUNTIME = 155
@@ -23,34 +25,8 @@ MAX_MEM = 40
 VERSION = "1.0"
 
 
-class UserError(Exception):
-    pass
-
-
-def check(condition, message):
-    if not condition:
-        raise UserError(message)
-
-
 def utc():
     return int(time.time())
-
-
-def integer(value):
-    check(type(value) is int and 0 < value < 2**53, "编号无效")
-    return value
-
-
-def string(value, size, required=True):
-    check(
-        isinstance(value, str)
-        and len(value) <= size
-        and "\x00" not in value
-        and not re.search(r"[\x01-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ud800-\udfff]", value),
-        "文本格式或长度不符合要求",
-    )
-    check(not required or value.strip(), "请输入内容")
-    return value
 
 
 def dictionary(row):
@@ -93,6 +69,7 @@ class Store:
         """)
         usage.install(self.db)
         workflows.install(self.db)
+        catalog.install(self.db)
         self.nodes = {}
         self.epoch = uuid.uuid4().hex[:12]
         self.rev = 0
@@ -690,6 +667,12 @@ class Store:
         )
         check(row, "任务不存在")
         row["usage"] = usage.summary(self, tid)
+        row["input_ref"] = self.one(
+            "SELECT kind,artifact,recipe FROM task_inputs WHERE task=?", tid
+        )
+        row["feedback"] = self.one(
+            "SELECT rating,reason,device,revision FROM feedback WHERE task=?", tid
+        )
         row["jobs"] = self.rows(
             """SELECT id,required,worker,status,reason,attempt,started,artifact,digest
                                  FROM jobs WHERE task=? ORDER BY id""",
@@ -709,6 +692,7 @@ class Store:
             integer(data.get("id")),
         )
         check(f, "文件不存在")
+        check(workflows.digest(f["text"]) == f["digest"], "文件摘要不一致，已停止下载")
         return f
 
     def rename(self, data):

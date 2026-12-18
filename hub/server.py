@@ -8,6 +8,7 @@ import signal
 import uuid
 from pathlib import Path
 
+import catalog
 import plans
 import usage
 import workflows
@@ -36,6 +37,10 @@ class Hub:
     async def plan(self, t):
         s = self.store
         try:
+            with s.db:
+                if catalog.restore(s, t):
+                    s.schedule()
+                    return
             text = t["text"]
             review = bool(plans.PREVIEW.match(text))
             has_file = bool(t["filename"])
@@ -166,6 +171,20 @@ class Hub:
                 return s.poll(node, data)
             if op == "finish":
                 return s.finish(node, data)
+            if op == "files":
+                return catalog.files(s, data.get("before"))
+            if op == "recipes":
+                return catalog.recipes(s, data.get("archived", False))
+            if op == "save_recipe":
+                return catalog.save_recipe(s, node, data)
+            if op == "archive_recipe":
+                return catalog.archive_recipe(s, data)
+            if op in ("copy", "reuse", "replay"):
+                return catalog.submit(s, node, op, data)
+            if op == "feedback":
+                return catalog.review(s, node, data)
+            if op == "stats":
+                return catalog.stats(s)
             if op == "submit":
                 return s.submit(node, data)
             if op in ("resume", "pause", "retry"):
