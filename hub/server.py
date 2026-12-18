@@ -191,6 +191,8 @@ class Hub:
                 return workflows.control(s, node, integer(data.get("id")), op, check)
             if op == "cancel":
                 return s.cancel(node, data)
+            if op == "note":
+                return s.update_note(node, data)
             if op == "memory":
                 return s.memory(node, data)
             if op == "forget":

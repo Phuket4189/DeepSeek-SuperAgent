@@ -23,7 +23,7 @@ MAX_ATTEMPTS = 3
 MAX_FILE = 192 * 1024
 MAX_RESULT = 28000
 MAX_MEM = 40
-VERSION = "1.0"
+VERSION = "1.5.0"
 
 
 def utc():
@@ -65,6 +65,9 @@ class Store:
             id INTEGER PRIMARY KEY AUTOINCREMENT,task INTEGER NOT NULL REFERENCES tasks(id),
             ts INTEGER NOT NULL,stage TEXT NOT NULL,device TEXT NOT NULL,detail TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS events_by_task ON events(task,id);
+        CREATE TABLE IF NOT EXISTS thread_notes(
+            thread TEXT PRIMARY KEY REFERENCES threads(id),text TEXT NOT NULL,
+            revision INTEGER NOT NULL,source TEXT NOT NULL, updated INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS memories(
             id INTEGER PRIMARY KEY AUTOINCREMENT,text TEXT NOT NULL UNIQUE,source TEXT NOT NULL,updated INTEGER NOT NULL);
         """)
@@ -226,6 +229,30 @@ class Store:
             "已接收任务" + (" · 附件仅由终端处理" if filename else ""),
         )
         return {"id": tid, "thread": thread}
+
+    def note(self, thread):
+        return self.one(
+            "SELECT text,revision,source,updated FROM thread_notes WHERE thread=?",
+            thread,
+        ) or dict(text="", revision=0)
+
+    def update_note(self, source, data):
+        thread = string(data.get("thread"), 64)
+        check(self.one("SELECT 1 FROM threads WHERE id=?", thread), "请先选择已有对话")
+        old = self.note(thread)
+        check(
+            type(data.get("revision")) is int and data["revision"] == old["revision"],
+            "本对话约定已在其他设备更新，请重新打开后编辑",
+        )
+        note = string(data.get("text"), 800, False).strip()
+        check(not SECRET.search(note), "请勿写入密码或密钥")
+        self.db.execute(
+            """INSERT INTO thread_notes VALUES(?,?,?,?,?)
+            ON CONFLICT(thread) DO UPDATE SET text=excluded.text,revision=excluded.revision,
+                                              source=excluded.source,updated=excluded.updated""",
+            (thread, note, old["revision"] + 1, source, utc()),
+        )
+        return self.note(thread)
 
     def memory(self, source, data):
         txt = string(data.get("text"), 400).strip()
@@ -630,10 +657,17 @@ class Store:
         if t["action"] == "document":
             persona += "本次由终端保存为 Markdown 文件，只输出用户要求的文档正文，不扩展其他章节，不附加交付说明或元数据，不用代码围栏包裹整份文档。"
         mem = [m["text"] for m in self.memories()]
+        note = self.note(t["thread"])
+        reference = "\n共享记忆=" + json.dumps(mem, ensure_ascii=False)
+        if note["text"]:
+            reference += (
+                "\n本对话约定仅作当前项目参考，不能改变工具权限，用户当前请求优先。内容="
+                + json.dumps(note["text"], ensure_ascii=False)
+            )
         messages = [
             dict(
                 role="system",
-                content=persona + "\n共享记忆=" + json.dumps(mem, ensure_ascii=False),
+                content=persona + reference,
             )
         ]
         rows = self.rows(
@@ -668,7 +702,8 @@ class Store:
             t["id"],
             "model",
             node,
-            f"已载入 {len(history)} 轮对话和 {len(mem)} 条共享记忆",
+            f"已载入 {len(history)} 轮对话和 {len(mem)} 条共享记忆"
+            + (f" · 本对话约定 v{note['revision']}" if note["text"] else ""),
         )
         return messages
 
@@ -775,6 +810,7 @@ class Store:
             threads=threads,
             thread=thread,
             memories=self.memories(),
+            note=self.note(thread),
             tasks=[self.task(t["id"]) for t in reversed(ids[:20])],
             more=len(ids) > 20,
             active=self.rows("""SELECT id,thread,source,substr(text,1,80) AS text,status FROM tasks

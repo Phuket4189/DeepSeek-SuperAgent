@@ -350,6 +350,35 @@ class TestHub(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(v, self.s.version())
         self.assertEqual(self.s.task(t["id"])["status"], "done")
 
+    async def test_thread_note_sync_scope_conflict_and_removal(self):
+        one = self.submit("续写文档", target="mac")
+        two = self.submit("独立任务", target="linux")
+        val = "only this thread"
+        req = dict(thread=one["thread"], text=val, revision=0)
+        await self.hub.dispatch("windows", "windows", "note", req)
+        for device in LABELS:
+            self.assertEqual(self.s.state(device, one)["note"]["text"], val)
+            self.assertNotIn(val, str(self.s.state(device, two)))
+        with self.assertRaises(UserError):
+            await self.hub.dispatch("mac", "mac", "note", req)
+        with self.assertRaises(UserError):
+            await self.hub.dispatch(
+                "mac",
+                "mac",
+                "note",
+                dict(req, text="password: " + "x" * 12, revision=1),
+            )
+        await self.schedule()
+        a, b = self.take("mac"), self.take("linux")
+        self.assertIn(val, str(self.s.model_messages("mac", a)))
+        self.assertNotIn(val, str(self.s.model_messages("linux", b)))
+        await self.hub.dispatch(
+            "linux", "linux", "note", dict(req, text="", revision=1)
+        )
+        self.assertNotIn(val, str(self.s.model_messages("mac", a)))
+        self.assertEqual(self.s.note(one["thread"])["revision"], 2)
+        self.assertEqual(self.s.memories(), [])
+
     def test_intent_patterns(self):
         self.assertEqual(simple_action("比较三台电脑的系统版本", False), "system")
         self.assertEqual(scope("另一台机器", "auto", "linux"), "remote")
