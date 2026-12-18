@@ -1,0 +1,30 @@
+# A private per-project toolchain is optional. A system Go installation also works.
+GO ?= $(if $(wildcard .tools/go/bin/go),.tools/go/bin/go,go)
+PYTHON ?= python3
+LDFLAGS = -s -w
+.PHONY: test race build mac windows linux
+
+test:
+	$(PYTHON) -m unittest discover -s tests -v
+	$(GO) test ./...
+	$(GO) vet ./...
+	sh -n deploy/install-hub.sh
+	sh -n deploy/install-node.sh
+	@if command -v node >/dev/null; then node --check node/web/app.js; fi
+
+race:
+	$(GO) test -race ./...
+
+build: mac linux windows
+
+mac:
+	mkdir -p build
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(GO) build -trimpath -buildvcs=false -ldflags='$(LDFLAGS)' -o build/superagent-darwin-arm64 ./node
+
+linux:
+	mkdir -p build
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -buildvcs=false -ldflags='$(LDFLAGS)' -o build/superagent-linux-amd64 ./node
+
+windows:
+	mkdir -p build
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(GO) build -trimpath -buildvcs=false -ldflags='$(LDFLAGS)' -o build/superagent-windows-amd64.exe ./node

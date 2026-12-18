@@ -31,3 +31,10 @@ coverage.out
 screenshots-private/
 .ruff_cache/
 .pytest_cache/
+.tools/
+*.pub
+*.gz
+deployment.json
+*.webloc
+*.url
+backups/
