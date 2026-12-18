@@ -29,3 +29,5 @@ outputs/
 coverage.out
 *.bak
 screenshots-private/
+.ruff_cache/
+.pytest_cache/

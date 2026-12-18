@@ -1,0 +1,231 @@
+"""Async hub. The only listener is a local Unix socket restricted to the SSH relay."""
+
+import asyncio
+import json
+import logging
+import os
+import signal
+import uuid
+from pathlib import Path
+
+from db import MAX_RESULT, Store, UserError, check
+from model import Model, ModelError
+from routing import LABELS, scope, simple_action
+
+log = logging.getLogger("superagent")
+FRAME = 8 * 1024 * 1024
+
+
+class Hub:
+    def __init__(self, store, model):
+        self.store = store
+        self.model = model
+        self.background = set()
+        self.inference = {}
+
+    def spawn(self, coro):
+        task = asyncio.create_task(coro)
+        self.background.add(task)
+        task.add_done_callback(self.background.discard)
+        return task
+
+    async def plan(self, t):
+        s = self.store
+        try:
+            text = t["text"]
+            dest = scope(text, t["requested"], t["source"])
+            action = simple_action(text, bool(t["filename"]))
+            prefer = "auto"
+            planner = "本地规则"
+            if not action:
+                devices = {
+                    k: {f: x.get(f) for f in ("os", "online", "cores", "gpu", "load")}
+                    for k, x in s.devices().items()
+                }
+                try:
+                    action, prefer = await asyncio.wait_for(
+                        self.model.plan(text, devices), 30
+                    )
+                    planner = "DeepSeek 路由"
+                except (ModelError, TimeoutError):
+                    action = "chat"
+                    planner = "规则回退"
+            with s.db:
+                s.planned(t, action, dest, prefer, planner)
+                s.schedule()
+        except Exception as exc:
+            log.error("plan id=%s error=%s", t["id"], type(exc).__name__)
+            with s.db:
+                if s.one(
+                    "SELECT 1 FROM tasks WHERE id=? AND status='planning'", t["id"]
+                ):
+                    s.terminal(t["id"], "failed", "任务规划失败，请重试")
+
+    async def scheduler(self):
+        s = self.store
+        while True:
+            try:
+                with s.db:
+                    s.schedule()
+                    pending = s.pending()
+                    for task in pending:
+                        s.start_plan(task)
+                for task in pending:
+                    self.spawn(self.plan(task))
+                for key, request in list(self.inference.items()):
+                    if not s.one(
+                        "SELECT 1 FROM jobs WHERE id=? AND lease=? AND status='running'",
+                        *key,
+                    ):
+                        self.inference.pop(key, None)
+                        request.cancel()
+            except Exception as exc:
+                log.error("scheduler error=%s", type(exc).__name__)
+            await asyncio.sleep(0.35)
+
+    async def infer(self, node, data):
+        s = self.store
+        with s.db:
+            j = s.active(node, data)
+            key = (j["id"], j["lease"])
+            if key not in self.inference:
+                messages = s.model_messages(node, data)
+                self.inference[key] = self.spawn(self.model.complete(messages))
+        try:
+            text = await asyncio.wait_for(asyncio.shield(self.inference[key]), 110)
+        except (ModelError, TimeoutError) as exc:
+            raise UserError(str(exc) or "模型超时，请重试") from exc
+        s.active(node, data)
+        check(len(text) <= MAX_RESULT, "模型输出过长，请分段处理")
+        return {"text": text}
+
+    async def dispatch(self, node, session, op, data):
+        s = self.store
+        check(isinstance(data, dict), "请求格式错误")
+        with s.db:
+            if op == "hello":
+                return s.hello(node, data, session)
+            check(s.nodes.get(node, {}).get("session") == session, "此设备会话已更换")
+            if op == "poll":
+                return s.poll(node, data)
+            if op == "finish":
+                return s.finish(node, data)
+            if op == "submit":
+                return s.submit(node, data)
+            if op == "cancel":
+                return s.cancel(node, data)
+            if op == "memory":
+                return s.memory(node, data)
+            if op == "forget":
+                return s.forget(data)
+            if op == "state":
+                state = s.state(node, data)
+                state["model"] = self.model.name
+                return state
+            if op == "task":
+                return s.task(data.get("id"))
+            if op == "artifact":
+                return s.artifact(data)
+            if op == "archive":
+                return s.archive(data)
+            check(op == "infer", "不支持的请求")
+        return await self.infer(node, data)
+
+    async def handle(self, reader, writer):
+        connected = set()
+        session = uuid.uuid4().hex
+        node = ""
+        sem = asyncio.Semaphore(16)
+
+        async def reply(request):
+            ident = request.get("id")
+            try:
+                result = await self.dispatch(
+                    node, session, request.get("op"), request.get("data")
+                )
+                response = {"id": ident, "ok": True, "data": result}
+            except UserError as exc:
+                response = {"id": ident, "ok": False, "error": str(exc)}
+            except Exception as exc:
+                log.error("rpc error=%s node=%s", type(exc).__name__, node)
+                response = {"id": ident, "ok": False, "error": "服务端处理失败"}
+            finally:
+                sem.release()
+            try:
+                writer.write(
+                    json.dumps(
+                        response,
+                        ensure_ascii=False,
+                        allow_nan=False,
+                        separators=(",", ":"),
+                    ).encode()
+                    + b"\n"
+                )
+                await asyncio.wait_for(writer.drain(), 10)
+            except (OSError, TimeoutError, ConnectionError):
+                writer.close()
+
+        try:
+            node = (
+                (await asyncio.wait_for(reader.readline(), 5)).decode("ascii").strip()
+            )
+            if node not in LABELS:
+                return
+            while True:
+                raw = await asyncio.wait_for(reader.readline(), 45)
+                if not raw:
+                    break
+                req = json.loads(raw)
+                if not isinstance(req, dict) or type(req.get("id")) is not int:
+                    break
+                await sem.acquire()
+                task = asyncio.create_task(reply(req))
+                connected.add(task)
+                task.add_done_callback(connected.discard)
+        except (
+            TimeoutError,
+            OSError,
+            ValueError,
+            ConnectionError,
+            UnicodeError,
+            RecursionError,
+        ):
+            pass
+        finally:
+            if (
+                node in self.store.nodes
+                and self.store.nodes[node]["session"] == session
+            ):
+                self.store.nodes[node]["seen"] = 0
+            for task in list(connected):
+                task.cancel()
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except (OSError, ConnectionError):
+                pass
+
+
+async def main():
+    root = Path(os.getenv("SA_STATE", "/var/lib/superagent"))
+    sock = Path(os.getenv("SA_SOCKET", "/run/superagent/hub.sock"))
+    sock.unlink(missing_ok=True)
+    hub = Hub(Store(root / "shared.sqlite3"), Model())
+    server = await asyncio.start_unix_server(hub.handle, str(sock), limit=FRAME)
+    sock.chmod(0o660)
+    stop = asyncio.Event()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        asyncio.get_running_loop().add_signal_handler(sig, stop.set)
+    log.info("hub ready model=%s", hub.model.name)
+    async with server:
+        worker = asyncio.create_task(hub.scheduler())
+        await stop.wait()
+        worker.cancel()
+        for task in list(hub.background):
+            task.cancel()
+    hub.store.db.close()
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    asyncio.run(main())

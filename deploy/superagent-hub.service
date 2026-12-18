@@ -1,0 +1,37 @@
+[Unit]
+Description=SuperAgent shared conversation hub
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=sa-hub
+Group=sa-link
+WorkingDirectory=/opt/superagent
+ExecStart=/usr/bin/python3 -B -u /opt/superagent/server.py
+LoadCredential=model.key:/etc/superagent/model.key
+EnvironmentFile=/etc/superagent/hub.env
+RuntimeDirectory=superagent
+RuntimeDirectoryMode=0750
+UMask=0077
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/superagent
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+MemoryMax=512M
+TasksMax=48
+TimeoutStopSec=12
+
+[Install]
+WantedBy=multi-user.target
