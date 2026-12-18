@@ -1,0 +1,254 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+)
+
+const usage = "SuperAgent · 多设备共享助理\n\n" +
+	"  superagent open | serve | version\n" +
+	"  superagent status [--json]\n" +
+	"  superagent ask [--target auto|remote|gpu|all|windows|linux|mac] [--thread ID|new] [--file PATH] [--json] 内容\n" +
+	"  superagent send [同 ask] 内容     提交后立即返回编号\n" +
+	"  superagent history [--thread ID] [--json]\n" +
+	"  superagent threads | memory | remember 内容 | forget 编号\n" +
+	"  superagent task 编号 | cancel 编号\n" +
+	"  superagent download 作业编号        保存到当前目录（不覆盖已有文件）\n\n" +
+	"默认续接最近使用的对话。参数需放在正文前。"
+
+func (a *agent) local(op string, d Object, out any) error {
+	token, err := os.ReadFile(filepath.Join(a.root, "session"))
+	if err != nil {
+		return errors.New("请先运行 superagent serve")
+	}
+	payload, err := json.Marshal(Object{"op": op, "data": d})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequest("POST", "http://"+a.addr+"/rpc", bytes.NewReader(payload))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-SuperAgent", string(token))
+	cl := http.Client{Timeout: 22 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	response, err := cl.Do(req)
+	if err != nil {
+		return errors.New("本地终端服务不可用")
+	}
+	defer response.Body.Close()
+	dec := json.NewDecoder(io.LimitReader(response.Body, maxFrame))
+	if response.StatusCode != 200 {
+		var problem struct{ Error string }
+		if dec.Decode(&problem) != nil {
+			return errors.New("本地服务认证失败")
+		}
+		return errors.New(problem.Error)
+	}
+	return dec.Decode(out)
+}
+func showJSON(out any) error {
+	enc := json.NewEncoder(os.Stdout)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	return enc.Encode(out)
+}
+func showTask(t Object) {
+	fmt.Printf("#%.0f  %s  %s → ", t["id"], t["status"], t["source"])
+	workers := []string{}
+	if jobs, ok := t["jobs"].([]any); ok {
+		for _, item := range jobs {
+			j := item.(map[string]any)
+			w := j["worker"].(string)
+			if w == "" {
+				w = j["required"].(string)
+			}
+			workers = append(workers, w)
+		}
+	}
+	if len(workers) == 0 {
+		workers = append(workers, "hub")
+	}
+	fmt.Println(strings.Join(workers, ", "))
+	fmt.Println(t["text"])
+	if t["output"] != "" {
+		fmt.Println(t["output"])
+	}
+}
+func (a *agent) cli(args []string) error {
+	verb := args[0]
+	flags := flag.NewFlagSet(verb, flag.ContinueOnError)
+	target := flags.String("target", "auto", "自动或指定设备")
+	file := flags.String("file", "", "UTF-8 附件")
+	thread := flags.String("thread", "", "会话 ID 或 new")
+	format := flags.Bool("json", false, "以 JSON 返回结果")
+	wait := flags.Duration("wait", 3*time.Minute, "最长等待时间")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	body := strings.TrimSpace(strings.Join(flags.Args(), " "))
+	query := Object{"thread": *thread}
+	var out Object
+	switch verb {
+	case "status", "memory", "history", "threads":
+		if verb == "status" || verb == "memory" || verb == "threads" {
+			query["thread"] = "new"
+		}
+		if err := a.local("state", query, &out); err != nil {
+			return err
+		}
+		if *format {
+			if verb == "memory" {
+				return showJSON(out["memories"])
+			}
+			if verb == "threads" {
+				return showJSON(out["threads"])
+			}
+			if verb == "status" {
+				return showJSON(Object{"self": out["self"], "model": out["model"], "devices": out["devices"]})
+			}
+			return showJSON(out)
+		}
+		if verb == "status" {
+			fmt.Println("当前设备", out["self"], "·", out["model"])
+			for _, item := range out["devices"].([]any) {
+				d := item.(map[string]any)
+				state := "离线"
+				if d["online"] == true {
+					state = "在线"
+				}
+				if d["active"] != nil {
+					state = fmt.Sprintf("任务 #%.0f", d["active"])
+				}
+				fmt.Printf("  %-10s %-20s %s\n", d["id"], d["name"], state)
+			}
+			return nil
+		}
+		if verb == "history" {
+			fmt.Println("会话", out["thread"])
+			for _, item := range out["tasks"].([]any) {
+				showTask(item.(map[string]any))
+			}
+			return nil
+		}
+		field, title := "memories", "text"
+		if verb == "threads" {
+			field, title = "threads", "title"
+		}
+		for _, item := range out[field].([]any) {
+			row := item.(map[string]any)
+			fmt.Println(row["id"], row[title])
+		}
+		return nil
+	case "ask", "send":
+		if body == "" && *file == "" {
+			return errors.New("缺少任务正文")
+		}
+		if *thread == "" {
+			var st struct{ Thread string }
+			if err := a.local("state", Object{}, &st); err != nil {
+				return err
+			}
+			*thread = st.Thread
+		}
+		payload := Object{"target": *target, "thread": *thread, "nonce": randomID(), "text": body}
+		if *file != "" {
+			info, e := os.Stat(*file)
+			if e != nil || !info.Mode().IsRegular() || info.Size() > maxAttachment {
+				return errors.New("请选择不超过 192 KiB 的常规文件")
+			}
+			b, err := os.ReadFile(*file)
+			if err != nil || len(b) > maxAttachment || !utf8.Valid(b) {
+				return errors.New("请选择 UTF-8 文本文件")
+			}
+			payload["file"] = Object{"name": filepath.Base(*file), "text": string(b)}
+			if body == "" {
+				payload["text"] = "分析附件"
+			}
+		}
+		if err := a.local("submit", payload, &out); err != nil {
+			return err
+		}
+		if verb == "send" {
+			return showJSON(out)
+		}
+		id := out["id"]
+		end := time.Now().Add(*wait)
+		for {
+			var t Object
+			if err := a.local("task", Object{"id": id}, &t); err != nil {
+				return fmt.Errorf("任务 #%v 已提交，可稍后查看：%w", id, err)
+			}
+			status := t["status"]
+			if status == "done" || status == "failed" || status == "cancelled" || time.Now().After(end) {
+				if *format {
+					_ = showJSON(t)
+				} else {
+					showTask(t)
+				}
+				if status == "done" {
+					return nil
+				}
+				if status == "failed" || status == "cancelled" {
+					return errors.New("任务未完成")
+				}
+				return fmt.Errorf("等待超时，任务 #%v 保留在队列中", id)
+			}
+			time.Sleep(900 * time.Millisecond)
+		}
+	case "remember":
+		if err := a.local("memory", Object{"text": body}, &out); err != nil {
+			return err
+		}
+		return showJSON(out)
+	case "task", "forget", "cancel", "download":
+		n, err := strconv.ParseInt(body, 10, 64)
+		if err != nil || n < 1 {
+			return errors.New("请输入有效编号")
+		}
+		if verb == "download" {
+			var artifact struct{ Name, Text, Digest string }
+			if err = a.local("artifact", Object{"id": n}, &artifact); err != nil {
+				return err
+			}
+			if artifact.Name != filepath.Base(artifact.Name) || !filepath.IsLocal(artifact.Name) || !strings.HasSuffix(artifact.Name, ".md") || sha(artifact.Text) != artifact.Digest {
+				return errors.New("文件校验失败")
+			}
+			file, err := os.OpenFile(artifact.Name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+			if err != nil {
+				return err
+			}
+			_, err = io.WriteString(file, artifact.Text)
+			closeErr := file.Close()
+			if err != nil {
+				return err
+			}
+			if closeErr != nil {
+				return closeErr
+			}
+			fmt.Println(artifact.Name, artifact.Digest)
+			return nil
+		}
+		if err := a.local(verb, Object{"id": n}, &out); err != nil {
+			return err
+		}
+		if verb == "task" && !*format {
+			showTask(out)
+			return nil
+		}
+		return showJSON(out)
+	default:
+		return errors.New(usage)
+	}
+}
