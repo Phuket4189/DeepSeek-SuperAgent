@@ -9,7 +9,7 @@ import time
 import uuid
 
 import usage
-
+import workflows
 from reports import checked_sample, destination
 from routing import ACTIONS, LABELS, MEM, SECRET, SYSTEMS, rank, target_list
 
@@ -92,6 +92,7 @@ class Store:
             id INTEGER PRIMARY KEY AUTOINCREMENT,text TEXT NOT NULL UNIQUE,source TEXT NOT NULL,updated INTEGER NOT NULL);
         """)
         usage.install(self.db)
+        workflows.install(self.db)
         self.nodes = {}
         self.epoch = uuid.uuid4().hex[:12]
         self.rev = 0
@@ -143,6 +144,7 @@ class Store:
             "cores": 0,
             "gpu": "",
             "load": 0,
+            "workflow": data.get("workflow") == 1,
             "version": string(data.get("version", ""), 50, False),
         }
         self.metrics(node, data)
@@ -373,7 +375,9 @@ class Store:
         nodes = self.devices()
         busy = {n for n, d in nodes.items() if d["active"]}
         for job in self.rows(
-            "SELECT * FROM jobs WHERE status='waiting' ORDER BY task,id"
+            """SELECT j.*,s.tool,s.target AS target_node,s.pos FROM jobs j
+            JOIN tasks t ON t.id=j.task LEFT JOIN workflow_steps s ON s.job=j.id
+            WHERE j.status='waiting' AND t.status IN ('running','waiting') ORDER BY j.task,j.id"""
         ):
             t = self.one(
                 "SELECT id,thread,source,action,prefer,target FROM tasks WHERE id=?",
@@ -385,10 +389,28 @@ class Store:
                 t["thread"],
                 t["id"],
             )
+            eligible = nodes
+            needed = destination(t) if job["required"] == "merge" else job["required"]
+            if job["tool"]:
+                t = dict(t, action=job["tool"])
+                needed = job["target_node"]
+                eligible = {k: n for k, n in nodes.items() if n.get("workflow")}
+                if job["tool"] == "verify":
+                    published = self.one(
+                        """SELECT j.worker FROM workflow_steps s JOIN jobs j ON j.id=s.job
+                        WHERE s.task=? AND s.tool='publish'""",
+                        job["task"],
+                    )
+                    if published and needed == "auto":
+                        eligible = {
+                            k: n
+                            for k, n in eligible.items()
+                            if k != published["worker"]
+                        }
             options = rank(
                 t,
-                destination(t) if job["required"] == "merge" else job["required"],
-                nodes,
+                needed,
+                eligible,
                 busy,
                 last and last["worker"],
                 job["tried"].split(","),
@@ -397,7 +419,9 @@ class Store:
             if not options:
                 continue
             _, name, reason = options[0]
-            if job["required"] == "merge":
+            if job["tool"]:
+                reason = f"步骤 {job['pos']} · {ACTIONS[job['tool']]} · " + reason
+            elif job["required"] == "merge":
                 reason = "汇总报告 · " + reason
             elif t["action"] == "report":
                 reason = "采集数据 · " + reason
@@ -440,6 +464,8 @@ class Store:
             "UPDATE jobs SET status='running',started=?,deadline=? WHERE id=?",
             (utc(), utc() + LEASE, j["id"]),
         )
+        if j["action"] == "workflow":
+            workflows.prepare(self, j)
         self.event(j["task"], "running", node, "终端已领取 · " + ACTIONS[j["action"]])
         if j["required"] == "merge":
             j["samples"] = [
@@ -469,6 +495,10 @@ class Store:
             "UPDATE jobs SET status=?,result=?,artifact=?,digest=?,deadline=0 WHERE id=?",
             (status, value, artifact, digest, j["id"]),
         )
+        if j["required"].startswith("flow:"):
+            self.db.execute(
+                "UPDATE workflow_steps SET finished=? WHERE job=?", (utc(), j["id"])
+            )
         self.event(
             j["task"],
             "verified" if status == "done" else "error",
@@ -497,6 +527,9 @@ class Store:
                 "action"
             ]
             value = string(d.get("result"), MAX_RESULT)
+            if action == "workflow":
+                workflows.accept(self, j, value, d)
+                return {"accepted": True}
             digest = artifact = ""
             if action == "report" and j["required"] != "merge":
                 if not checked_sample(value):
@@ -511,7 +544,10 @@ class Store:
 
     def aggregate(self, tid):
         jobs = self.rows("SELECT * FROM jobs WHERE task=? ORDER BY id", tid)
-        if self.one("SELECT action FROM tasks WHERE id=?", tid)["action"] == "report":
+        action = self.one("SELECT action FROM tasks WHERE id=?", tid)["action"]
+        if action == "workflow":
+            return workflows.advance(self, tid)
+        if action == "report":
             return self.aggregate_report(tid, jobs)
         parts = []
         for j in jobs:
@@ -659,6 +695,8 @@ class Store:
                                  FROM jobs WHERE task=? ORDER BY id""",
             tid,
         )
+        if row["action"] == "workflow":
+            row["jobs"] = workflows.public(self, row)
         row["events"] = self.rows(
             "SELECT ts,stage,device,detail FROM events WHERE task=? ORDER BY id", tid
         )
@@ -666,7 +704,8 @@ class Store:
 
     def artifact(self, data):
         f = self.one(
-            "SELECT artifact AS name,result AS text,digest FROM jobs WHERE id=? AND status='done' AND artifact!=''",
+            """SELECT j.artifact AS name,j.result AS text,j.digest FROM jobs j JOIN tasks t ON t.id=j.task
+             WHERE j.id=? AND j.status='done' AND j.artifact!='' AND (t.action!='workflow' OR t.status='done')""",
             integer(data.get("id")),
         )
         check(f, "文件不存在")
@@ -716,7 +755,7 @@ class Store:
         visible = bool(data.get("archived", False))
         threads = self.rows(
             """SELECT h.id,h.title,h.updated,h.archived,max(t.id) AS latest,
-                      sum(CASE WHEN t.status IN ('waiting','running','planning','pending') THEN 1 ELSE 0 END) AS active
+                      sum(CASE WHEN t.status IN ('waiting','running','planning','pending','paused','review') THEN 1 ELSE 0 END) AS active
                       FROM threads h JOIN tasks t ON h.id=t.thread WHERE h.archived=?
                       GROUP BY h.id ORDER BY h.updated DESC, latest DESC LIMIT 250""",
             int(visible),
@@ -739,6 +778,6 @@ class Store:
             tasks=[self.task(t["id"]) for t in reversed(ids[:20])],
             more=len(ids) > 20,
             active=self.rows("""SELECT id,thread,source,substr(text,1,80) AS text,status FROM tasks
-                         WHERE status IN ('pending','planning','waiting','running') ORDER BY id"""),
+                         WHERE status IN ('pending','planning','waiting','running','paused','review') ORDER BY id"""),
         )
         return result

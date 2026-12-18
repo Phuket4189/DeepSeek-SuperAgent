@@ -228,3 +228,21 @@ def model_plan(raw, requested):
     if type(raw) is not dict or set(raw) != {"steps"}:
         raise PlanError("模型无法按已开放的能力规划，请明确设备和检查项目")
     return checked(raw["steps"], False, requested)
+
+
+def matches(expected, actual):
+    """Reject a proposal which silently drops requested work or changes a pinned device."""
+    pending = list(actual)
+    for required in sorted(expected, key=lambda s: s.target == "auto"):
+        item = next(
+            (
+                x
+                for x in pending
+                if x.tool == required.tool and required.target in ("auto", x.target)
+            ),
+            None,
+        )
+        if item is None:
+            return False
+        pending.remove(item)
+    return not pending

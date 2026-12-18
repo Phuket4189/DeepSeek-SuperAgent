@@ -6,11 +6,12 @@ import logging
 import os
 import signal
 import uuid
-
-import usage
 from pathlib import Path
 
-from db import MAX_RESULT, Store, UserError, check
+import plans
+import usage
+import workflows
+from db import MAX_RESULT, Store, UserError, check, integer
 from model import Model, ModelError
 from routing import LABELS, direct_chat, refine_scope, scope, simple_action
 
@@ -36,6 +37,42 @@ class Hub:
         s = self.store
         try:
             text = t["text"]
+            review = bool(plans.PREVIEW.match(text))
+            has_file = bool(t["filename"])
+            compiled = plans.local(text, has_file, t["requested"], t["source"])
+            mode = "本地规划"
+            if review and not has_file:
+                # A model may propose bounded tool identifiers only. A preview never executes on its own.
+                try:
+                    proposal = await asyncio.wait_for(
+                        usage.attributed(
+                            s.db,
+                            t["id"],
+                            "plan",
+                            self.model.decompose(
+                                plans.PREVIEW.sub("", text), t["source"]
+                            ),
+                        ),
+                        32,
+                    )
+                    candidate = plans.model_plan(proposal, t["requested"])
+                    if compiled and not plans.matches(compiled, candidate):
+                        raise plans.PlanError("设备或工具与指令不一致")
+                    compiled = candidate
+                    mode = "DeepSeek 规划"
+                except (plans.PlanError, ModelError, TimeoutError) as exc:
+                    if not compiled:
+                        raise plans.PlanError(
+                            "未得到有效计划，请明确设备和任务。支持设备检查、基准测试、自测、报告和复核。"
+                        ) from exc
+                    mode = "本地规划回退"
+            if review and not compiled:
+                raise plans.PlanError("请明确要进行的统计、校验或检查步骤")
+            if compiled:
+                with s.db:
+                    workflows.create(s, t, compiled, mode, review)
+                    s.schedule()
+                return
             dest = scope(text, t["requested"], t["source"])
             action = simple_action(text, bool(t["filename"]))
             prefer = "auto"
@@ -62,6 +99,12 @@ class Hub:
             with s.db:
                 s.planned(t, action, dest, prefer, planner)
                 s.schedule()
+        except plans.PlanError as exc:
+            with s.db:
+                if s.one(
+                    "SELECT 1 FROM tasks WHERE id=? AND status='planning'", t["id"]
+                ):
+                    s.terminal(t["id"], "failed", str(exc))
         except Exception as exc:
             log.error("plan id=%s error=%s", t["id"], type(exc).__name__)
             with s.db:
@@ -125,6 +168,8 @@ class Hub:
                 return s.finish(node, data)
             if op == "submit":
                 return s.submit(node, data)
+            if op in ("resume", "pause", "retry"):
+                return workflows.control(s, node, integer(data.get("id")), op, check)
             if op == "cancel":
                 return s.cancel(node, data)
             if op == "memory":
