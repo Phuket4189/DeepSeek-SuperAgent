@@ -6,11 +6,13 @@ import logging
 import os
 import signal
 import uuid
+
+import usage
 from pathlib import Path
 
 from db import MAX_RESULT, Store, UserError, check
 from model import Model, ModelError
-from routing import LABELS, refine_scope, scope, simple_action
+from routing import LABELS, direct_chat, refine_scope, scope, simple_action
 
 log = logging.getLogger("superagent")
 FRAME = 8 * 1024 * 1024
@@ -38,6 +40,8 @@ class Hub:
             action = simple_action(text, bool(t["filename"]))
             prefer = "auto"
             planner = "本地规则"
+            if not action and direct_chat(text):
+                action, planner = "chat", "直接对话"
             if not action:
                 devices = {
                     k: {f: x.get(f) for f in ("os", "online", "cores", "gpu", "load")}
@@ -45,7 +49,10 @@ class Hub:
                 }
                 try:
                     action, prefer = await asyncio.wait_for(
-                        self.model.plan(text, devices), 30
+                        usage.attributed(
+                            s.db, t["id"], "plan", self.model.plan(text, devices)
+                        ),
+                        30,
                     )
                     planner = "DeepSeek 路由"
                 except (ModelError, TimeoutError):
@@ -92,7 +99,11 @@ class Hub:
             key = (j["id"], j["lease"])
             if key not in self.inference:
                 messages = s.model_messages(node, data)
-                self.inference[key] = self.spawn(self.model.complete(messages))
+                self.inference[key] = self.spawn(
+                    usage.attributed(
+                        s.db, j["task"], "answer", self.model.complete(messages)
+                    )
+                )
         try:
             text = await asyncio.wait_for(asyncio.shield(self.inference[key]), 110)
         except (ModelError, TimeoutError) as exc:

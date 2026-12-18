@@ -217,3 +217,14 @@ def refine_scope(text, requested, dest, action):
     ):
         return "auto"
     return dest
+
+
+def direct_chat(text):
+    """An explicit text-only request needs no separate classifier call."""
+    return bool(
+        re.search(
+            r"^(?:请|麻烦)?(?:你)?(?:帮我)?(?:你好[！!。]?$|翻译|润色|解释|改写|用一句话|把.{0,50}翻译|刚才|上轮|上一条|上条消息|继续上|hello\b|translate\b|explain\b)",
+            text,
+            re.I,
+        )
+    ) and not re.search(r"导出|保存|写入|发到|执行|生成.{0,8}(?:文件|文档|报告)", text)

@@ -8,6 +8,8 @@ import sqlite3
 import time
 import uuid
 
+import usage
+
 from reports import checked_sample, destination
 from routing import ACTIONS, LABELS, MEM, SECRET, SYSTEMS, rank, target_list
 
@@ -89,6 +91,7 @@ class Store:
         CREATE TABLE IF NOT EXISTS memories(
             id INTEGER PRIMARY KEY AUTOINCREMENT,text TEXT NOT NULL UNIQUE,source TEXT NOT NULL,updated INTEGER NOT NULL);
         """)
+        usage.install(self.db)
         self.nodes = {}
         self.epoch = uuid.uuid4().hex[:12]
         self.rev = 0
@@ -234,6 +237,7 @@ class Store:
             (nonce, thread, source, text, requested, now, now, filename, filetext),
         )
         tid = cur.lastrowid
+        self.db.execute("INSERT INTO metered_tasks(task) VALUES(?)", (tid,))
         self.event(
             tid,
             "submitted",
@@ -649,6 +653,7 @@ class Store:
             integer(tid),
         )
         check(row, "任务不存在")
+        row["usage"] = usage.summary(self, tid)
         row["jobs"] = self.rows(
             """SELECT id,required,worker,status,reason,attempt,started,artifact,digest
                                  FROM jobs WHERE task=? ORDER BY id""",

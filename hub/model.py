@@ -5,12 +5,16 @@ import http.client
 import json
 import os
 import ssl
+
+import usage
 from pathlib import Path
 from urllib.parse import urlsplit
 
 
 class ModelError(Exception):
-    pass
+    def __init__(self, message, counters=None):
+        super().__init__(message)
+        self.usage = counters
 
 
 class Model:
@@ -65,10 +69,10 @@ class Model:
             choice = data["choices"][0]
             value = choice["message"]["content"].strip()
             if not value:
-                raise ModelError("模型返回空内容")
+                raise ModelError("模型返回空内容", data.get("usage"))
             if choice.get("finish_reason") == "length":
-                raise ModelError("输出超过长度限制，请缩小本次任务")
-            return value
+                raise ModelError("输出超过长度限制，请缩小本次任务", data.get("usage"))
+            return value, data.get("usage")
         except (OSError, http.client.HTTPException) as exc:
             raise ModelError("模型连接失败或超时") from exc
         except (TypeError, ValueError, KeyError, AttributeError, IndexError) as exc:
@@ -78,7 +82,7 @@ class Model:
 
     async def complete(self, messages, structured=False):
         async with self.limit:
-            return await asyncio.to_thread(self._call, messages, structured)
+            return await usage.request(self._call, messages, structured)
 
     async def plan(self, text, devices):
         prompt = (
