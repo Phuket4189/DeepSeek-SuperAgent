@@ -57,3 +57,29 @@
 3. 先写验收条件，再实现。保留单步、异常、重连和越权的回归用例。
 4. 使用同一组样例比较结果、额外模型调用和重做步骤。只在结果正确时讨论效率。
 5. 以小提交发布代码与脱敏结论。真实任务、设备标识、会话、文件、密钥都留在私有部署。
+
+## 第二轮和第三轮的选择
+
+**成果与流程分开保存。** [GitHub Actions 对产物的定义](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts)区分了交付成果和可再生成的缓存。[GitHub 可复用工作流](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows)让调用方显式提供输入。[Agent Skills 规范](https://agentskills.io/specification)则提供了用简短元数据描述能力的思路。这个项目把报告保存在成果库，把经过工具检查的步骤保存在常用流程。后者只有工具、设备要求和依赖关系。再次分析 CSV 时必须选择本次文件。当前流程格式由本项目定义，不能导入 Markdown 指令或外部可执行脚本。
+
+**完成和采纳分开统计。** [LangSmith 的反馈模型](https://docs.langchain.com/langsmith/feedback-data-format)把评价附着到一次具体运行，[Langfuse](https://github.com/langfuse/langfuse)把用户反馈与自动评测放在不同检查路径。工作台将工具执行成功与使用者采纳分开计数。反馈仅记录采纳或固定改进分类，可撤回，未接入上述外部平台。
+
+**先筛选再比较。** [Kubernetes 调度框架](https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/)和 [Ray 的调度说明](https://docs.ray.io/en/latest/core/scheduling/index.html)均区分可行条件与排序偏好。[Linkerd 负载均衡](https://linkerd.io/docs/features/load-balancing/)使用近期信号影响选择。本项目把时间衰减用于租约超时，不使用 Linkerd 的延迟算法。设备指定、独显、在线状态、空闲情况和工具能力先检查，剩余设备才比较分数。反馈中的“格式不合适”不会降低某台电脑的可用性评分。
+
+**长期记忆和局部约定分开。** [LangGraph 的记忆综述](https://docs.langchain.com/oss/python/concepts/memory)区分当前会话与跨会话数据，[Anthropic 的上下文工程文章](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents)讨论在长任务中保留必要记录。应用保留完整数据库历史，模型只看到受限历史、共享记忆和本会话约定。约定有版本号，可被覆盖或清空。它不会获得执行权限。
+
+## 结果和局限
+
+在同一台开发机上使用同一份 [32 条中文输入](../evals/cases.jsonl) 与 [离线重放器](../evals/replay.py)检查工具、目标和汇总依赖。离线测试不调用模型。需要额外分类的问答会被记作未直接匹配，并不代表实际回答失败。
+
+| 版本 | 直接匹配 | 仍有的问题 |
+| --- | ---: | --- |
+| [1.2.0](https://github.com/Phuket4189/DeepSeek-SuperAgent/tree/c106b7a) | 12 / 32 | 单一分类会丢掉部分工具或设备，普通问答也常需要先分类 |
+| [1.3.0](https://github.com/Phuket4189/DeepSeek-SuperAgent/tree/88ebff6) | 28 / 32 | 有些排除条件和连续动词会被拒绝 |
+| [1.5.0 的顺序修复](https://github.com/Phuket4189/DeepSeek-SuperAgent/tree/ed05deb) | 32 / 32 | 已覆盖这组回归输入。开放式自然语言仍可能误解或需要澄清 |
+
+这些用例参与了开发和修复，不是独立测试集。它们不能证明任意自然语言的成功率，也不能用来推算费用下降百分比。明确的执行先后、暂停不应算失败、伪造摘要、重启和并发修改另有独立测试。
+
+在三端实机验收中，用相同流程处理了两份不同的合成表格，金额合计分别为 46 和 110。第二份输入经过暂停、协调服务重启及异端恢复后交付。两次均未向模型发送附件正文。另一次四步任务使用模型做了一次结构化规划，确认后的检查、计算、文件交付和复核没有另行请求模型。上述结果只适用于这组受控输入。
+
+后续迭代应先从“需要改进”里选出高频原因，以新合成输入复现，再增加独立验收条件。发布前保留旧版本作比较，避免只看某一组已经调过的题。
