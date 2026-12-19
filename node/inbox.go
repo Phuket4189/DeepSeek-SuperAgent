@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"superagent.local/demo/pkg/filetools"
 )
 
 // Only a single dedicated, flat directory is eligible. The hub cannot specify a path.
@@ -83,11 +85,11 @@ func summarizeFile(name string, bytes []byte) Object {
 			summary["error"] = "invalid_table"
 			return summary
 		}
-		cols := make([]column, len(header))
+		cols := make([]filetools.Column, len(header))
 		for i, label := range header {
 			label = strings.ToLower(strings.TrimSpace(label))
 			if measureName.MatchString(label) {
-				cols[i].name = label
+				cols[i].Name = label
 			}
 		}
 		count := 0
@@ -102,15 +104,15 @@ func summarizeFile(name string, bytes []byte) Object {
 			}
 			count++
 			for i, s := range row {
-				if cols[i].name != "" {
-					cols[i].add(s)
+				if cols[i].Name != "" {
+					cols[i].Add(s)
 				}
 			}
 		}
 		metrics := make([]Object, 0)
 		for i, c := range cols {
-			if c.name != "" && c.count > 0 && c.count == c.number && math.Abs(c.sum) < 1e100 && math.Abs(c.max) < 1e100 && math.Abs(c.min) < 1e100 {
-				metrics = append(metrics, Object{"index": i + 1, "label": c.name, "count": c.count, "sum": c.sum, "min": c.min, "max": c.max})
+			if c.Name != "" && c.Count > 0 && c.Count == c.Number && math.Abs(c.Sum) < 1e100 && math.Abs(c.Max) < 1e100 && math.Abs(c.Min) < 1e100 {
+				metrics = append(metrics, Object{"index": i + 1, "label": c.Name, "count": c.Count, "sum": c.Sum, "min": c.Min, "max": c.Max})
 			}
 			if len(metrics) >= 24 {
 				break
