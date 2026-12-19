@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from fleet import Fleet, check, expect
+from verify import negative_tests, verify
 
 FAULTS = {"before_claim": 71, "after_claim": 72, "after_write": 73, "after_ack": 74}
 
@@ -384,4 +385,6 @@ if __name__ == "__main__":
                 timeout=300,
             )
         report = run(binary) if args.rounds == 1 else series(binary, args.rounds)
+        verify(report)
+        negative_tests(report["trials"][0] if "trials" in report else report)
         print(json.dumps(report, ensure_ascii=False, indent=2))
