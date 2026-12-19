@@ -62,7 +62,7 @@ class Target:
     exercise: bool = False
 
     def __post_init__(self):
-        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,45}", self.id) or self.id == "feishu":
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,45}", self.id):
             raise ValueError("invalid source id")
         if (
             not re.fullmatch(r"[\w ·.（）()-]{1,42}", self.label)

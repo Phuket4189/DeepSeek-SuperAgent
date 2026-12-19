@@ -8,6 +8,7 @@ import signal
 import uuid
 from pathlib import Path
 
+import attention
 import catalog
 import plans
 import usage
@@ -171,6 +172,12 @@ class Hub:
                 return s.poll(node, data)
             if op == "finish":
                 return s.finish(node, data)
+            if op == "watch":
+                return attention.inbox(s, bool(data.get("history")), data.get("before"))
+            if op == "decide":
+                return attention.review(s, node, data)
+            if op == "sense_mode":
+                return attention.mode(s, data)
             if op == "files":
                 return catalog.files(s, data.get("before"))
             if op == "recipes":

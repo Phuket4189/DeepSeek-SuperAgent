@@ -8,6 +8,7 @@ import sqlite3
 import time
 import uuid
 
+import attention
 import catalog
 import reliability
 import usage
@@ -74,6 +75,7 @@ class Store:
         usage.install(self.db)
         workflows.install(self.db)
         catalog.install(self.db)
+        attention.install(self.db)
         reliability.install(self.db)
         self.nodes = {}
         self.epoch = uuid.uuid4().hex[:12]
@@ -205,12 +207,19 @@ class Store:
             )
         else:
             check(self.one("SELECT 1 FROM threads WHERE id=?", thread), "找不到会话")
+            check(
+                not self.one(
+                    "SELECT 1 FROM tasks WHERE thread=? AND status IN ('preparing','attention','noticed')",
+                    thread,
+                ),
+                "此对话有待审事项，请先审查或新建对话",
+            )
             self.db.execute(
                 "UPDATE threads SET updated=?,archived=0 WHERE id=?", (now, thread)
             )
         check(
             self.one(
-                "SELECT count(*) AS n FROM tasks WHERE status NOT IN ('done','failed','cancelled')"
+                "SELECT count(*) AS n FROM tasks WHERE status NOT IN ('done','failed','cancelled','noticed','attention','preparing')"
             )["n"]
             < 60,
             "等待任务过多，请稍后重试",
@@ -630,6 +639,13 @@ class Store:
         tid = integer(data.get("id"))
         t = self.one("SELECT status FROM tasks WHERE id=?", tid)
         check(t, "任务不存在")
+        if t["status"] in attention.REVIEWABLE:
+            note = attention.header(self, tid)
+            return attention.review(
+                self,
+                source,
+                dict(id=tid, revision=note["revision"], decision="dismiss"),
+            )
         if t["status"] not in ("done", "failed", "cancelled"):
             self.event(tid, "cancel", source, "用户取消任务")
             self.db.execute(
@@ -672,7 +688,7 @@ class Store:
         ]
         rows = self.rows(
             """SELECT text,output,filename,action FROM tasks WHERE thread=? AND id<? AND status='done'
-            AND action NOT IN ('remember','recall') ORDER BY id DESC LIMIT 12""",
+            AND action NOT IN ('remember','recall','watch') ORDER BY id DESC LIMIT 12""",
             t["thread"],
             t["id"],
         )
@@ -714,6 +730,8 @@ class Store:
             integer(tid),
         )
         check(row, "任务不存在")
+        if row["action"] == "watch":
+            row["observation"] = attention.header(self, tid)
         row["usage"] = usage.summary(self, tid)
         row["input_ref"] = self.one(
             "SELECT kind,artifact,recipe FROM task_inputs WHERE task=?", tid
@@ -782,6 +800,7 @@ class Store:
         result = {
             "version": v,
             "server_time": utc(),
+            "attention": attention.summary(self),
             "self": source,
             "devices": list(self.devices().values()),
         }
