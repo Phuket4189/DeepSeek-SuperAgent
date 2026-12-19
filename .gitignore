@@ -38,3 +38,6 @@ deployment.json
 *.webloc
 *.url
 backups/
+watch.json
+watch.private
+counts.json

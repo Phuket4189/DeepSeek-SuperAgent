@@ -10,6 +10,7 @@
 make test
 make race
 make integration
+make autonomy
 make build
 ```
 
@@ -116,6 +117,10 @@ Windows 在交互登录的目标用户会话内使用 PowerShell。脚本会注�
 
 安装完成后使用浏览器打开 [本地工作台](http://127.0.0.1:17735/)。每台电脑都使用同一个本地地址。浏览器里的 `127.0.0.1` 总是指当前电脑。本地服务不向局域网其他用户提供网页。Mac/Linux 的命令行入口是 `~/.local/bin/superagent`，Windows 是 `%USERPROFILE%\.superagent\superagent.exe`。
 
+## 启用主动感知（可选）
+
+协调服务默认读取 `/etc/superagent/watch.json`。初次安装若文件不存在，会创建空目标配置。参照[感知源接入指南](AUTONOMY.md)登记允许访问的本地接口、服务、文件和收件目录。配置维护在服务器上，切勿把真实配置提交到公开仓库。启用日志计数还需显式启动用于指定服务的独立采集进程。
+
 ## 6. 验收
 
 1. 在三台设备分别运行 `superagent status`，确认三台均在线且当前身份不同。
@@ -125,6 +130,8 @@ Windows 在交互登录的目标用户会话内使用 PowerShell。脚本会注�
 5. 在另一端选择同一条会话并继续提问。发送 `/memory` 可查看长期记忆。
 
 6. 打开[多步协作说明](WORKFLOWS.md)，验证并行统计、汇总、复核和 /selftest。查看三台设备的版本与功能可使用 `superagent status --json`。
+
+7. 如果已经登记监测源，运行 `superagent watch`。对每个预期来源核对采样时间与状态，确认没有误把离线当成恢复。用合成数据进行收件测试。
 
 ## 7. 升级与密钥轮换
 
