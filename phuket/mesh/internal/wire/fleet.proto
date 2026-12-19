@@ -23,6 +23,7 @@ message Capability {
   uint32 cores = 6;
   bool sampled = 7;
   repeated string installed = 8;
+  uint64 total_mib = 9;
 }
 
 message Member {

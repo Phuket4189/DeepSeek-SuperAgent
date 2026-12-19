@@ -47,12 +47,16 @@ func Measure(ctx context.Context, tools []string) *wire.Capability {
 	}
 	c.CpuPercent = uint32(math.Round(usage[0]))
 	c.AvailableMib = m.Available >> 20
+	c.TotalMib = m.Total >> 20
 	c.Sampled = true
 	return c
 }
 
 // The client may narrow an operator grant further, but never extend it.
 func Valid(c *wire.Capability, granted []string) bool {
+	if c != nil && (c.TotalMib > 1<<30 || c.TotalMib != 0 && c.AvailableMib > c.TotalMib) {
+		return false
+	}
 	if c == nil || !slices.Contains(systems, c.Os) || !slices.Contains([]string{"amd64", "arm64", "386", "arm"}, c.Arch) || c.Cores == 0 || c.Cores > 4096 || c.CpuPercent > 100 || c.AvailableMib > 1<<30 || !pair.ValidTools(c.Tools) || len(c.Installed) > len(observed) {
 		return false
 	}

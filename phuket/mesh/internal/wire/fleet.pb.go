@@ -83,6 +83,7 @@ type Capability struct {
 	Cores         uint32                 `protobuf:"varint,6,opt,name=cores,proto3" json:"cores,omitempty"`
 	Sampled       bool                   `protobuf:"varint,7,opt,name=sampled,proto3" json:"sampled,omitempty"`
 	Installed     []string               `protobuf:"bytes,8,rep,name=installed,proto3" json:"installed,omitempty"`
+	TotalMib      uint64                 `protobuf:"varint,9,opt,name=total_mib,json=totalMib,proto3" json:"total_mib,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -171,6 +172,13 @@ func (x *Capability) GetInstalled() []string {
 		return x.Installed
 	}
 	return nil
+}
+
+func (x *Capability) GetTotalMib() uint64 {
+	if x != nil {
+		return x.TotalMib
+	}
+	return 0
 }
 
 type Member struct {
@@ -1364,7 +1372,7 @@ const file_internal_wire_fleet_proto_rawDesc = "" +
 	"\x19internal/wire/fleet.proto\x12\x12phuket.personal.v1\"8\n" +
 	"\bAudience\x12\x16\n" +
 	"\x06device\x18\x01 \x01(\tR\x06device\x12\x14\n" +
-	"\x05grant\x18\x02 \x01(\tR\x05grant\"\xda\x01\n" +
+	"\x05grant\x18\x02 \x01(\tR\x05grant\"\xf7\x01\n" +
 	"\n" +
 	"Capability\x12\x0e\n" +
 	"\x02os\x18\x01 \x01(\tR\x02os\x12\x12\n" +
@@ -1375,7 +1383,8 @@ const file_internal_wire_fleet_proto_rawDesc = "" +
 	"cpuPercent\x12\x14\n" +
 	"\x05cores\x18\x06 \x01(\rR\x05cores\x12\x18\n" +
 	"\asampled\x18\a \x01(\bR\asampled\x12\x1c\n" +
-	"\tinstalled\x18\b \x03(\tR\tinstalled\"\xf1\x01\n" +
+	"\tinstalled\x18\b \x03(\tR\tinstalled\x12\x1b\n" +
+	"\ttotal_mib\x18\t \x01(\x04R\btotalMib\"\xf1\x01\n" +
 	"\x06Member\x128\n" +
 	"\baudience\x18\x01 \x01(\v2\x1c.phuket.personal.v1.AudienceR\baudience\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12>\n" +
