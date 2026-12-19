@@ -257,6 +257,8 @@ def inbox(s, history=False, before=None):
             item["state"] = "unknown"
         item["reading"] = facts
         item["detail"] = CODES.get(facts.get("code"), "尚未采样")
+        if item["mode"] == "off":
+            item.update(detail="已暂停", reading={}, state="off")
     compare = "NOT IN" if history else "IN"
     upper = integer(before) if before is not None else 2**53 - 1
     cases = s.rows(

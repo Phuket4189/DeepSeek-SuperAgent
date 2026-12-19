@@ -37,6 +37,7 @@ case "$(uname -s)" in
         domain="gui/$(id -u)"
         if launchctl print "$domain/$label" >/dev/null 2>&1; then
             launchctl bootout "$domain/$label"
+            sleep 1
         fi
         # launchd can return from bootout just before it releases the service name.
         retries=0

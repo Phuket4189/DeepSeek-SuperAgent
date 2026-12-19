@@ -169,7 +169,12 @@ class Hub:
         check(isinstance(data, dict), "请求格式错误")
         with s.db:
             if op == "hello":
-                return s.hello(node, data, session)
+                hello = s.hello(node, data, session)
+                if self.observer:
+                    for probe in self.observer.targets.values():
+                        if probe.kind == "terminal" and probe.node == node:
+                            self.observer.next[probe.id] = 0
+                return hello
             check(s.nodes.get(node, {}).get("session") == session, "此设备会话已更换")
             if op == "poll":
                 reply = s.poll(node, data)
