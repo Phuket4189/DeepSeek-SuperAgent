@@ -73,6 +73,8 @@ security find-generic-password -s 'your-keychain-item' -w | ./build/phuket serve
 
 ## 如何重放
 
+[查看三平台实机验收记录](RESULTS.md)，其中区分了本地模拟模型回归与一次真实模型联通检查。
+
 ```sh
 make m1                        # Go 测试、静态检查、编译、进程级演练
 make m1-race                   # 支持 Go 竞态检测的开发机

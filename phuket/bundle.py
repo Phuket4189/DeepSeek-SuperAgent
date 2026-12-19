@@ -84,6 +84,7 @@ def assemble(target, dest, go):
         "phuket" + suffix: binary.read_bytes(),
         launcher: (WINDOWS if windows else SHELL).encode(),
         "README.md": (ROOT / "phuket" / "README.md").read_bytes(),
+        "RESULTS.md": (ROOT / "phuket" / "RESULTS.md").read_bytes(),
         "examples/orders.csv": (ROOT / "phuket" / "examples" / "orders.csv").read_bytes(),
         "使用说明.txt": README.encode(),
         **licenses(go, binary),
