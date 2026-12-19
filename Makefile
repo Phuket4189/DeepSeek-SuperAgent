@@ -139,3 +139,32 @@ m2-platforms:
 .PHONY: m2-bundles
 m2-bundles: m2-platforms
 	GO="$(GO)" $(PYTHON) -B phuket/mesh/package_trial.py
+
+.PHONY: m3 m3-test m3-race m3-build m3-replay m3-platforms m3-large
+M3_BUILD = $(GO) -C phuket/snapshot build -trimpath -buildvcs=false -ldflags='$(LDFLAGS)'
+m3: m3-test m3-replay
+
+m3-test:
+	$(GO) -C phuket/snapshot mod verify
+	$(GO) -C phuket/snapshot vet ./...
+	$(GO) -C phuket/snapshot test -count=1 ./...
+
+m3-race:
+	$(GO) -C phuket/snapshot test -race -count=1 -shuffle=on ./...
+
+m3-build:
+	mkdir -p build
+	CGO_ENABLED=0 $(M3_BUILD) -o "$(CURDIR)/build/phuket-handoff" ./cmd/phuket-handoff
+
+m3-replay: m3-build
+	$(PYTHON) -B phuket/snapshot/acceptance.py build/phuket-handoff
+
+m3-platforms:
+	mkdir -p build
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(M3_BUILD) -o "$(CURDIR)/build/phuket-handoff-darwin-arm64" ./cmd/phuket-handoff
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(M3_BUILD) -o "$(CURDIR)/build/phuket-handoff-linux-amd64" ./cmd/phuket-handoff
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(M3_BUILD) -o "$(CURDIR)/build/phuket-handoff-windows-amd64.exe" ./cmd/phuket-handoff
+
+# Optional disk-intensive test. Not part of the default M3 run.
+m3-large:
+	PHUKET_RUN_2GIB=1 $(GO) -C phuket/snapshot test -count=1 -v -timeout 14m -run '^TestTwoGiB$$' .
