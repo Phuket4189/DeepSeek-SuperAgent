@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+import shape
 from routing import LABELS
 
 KINDS = {"http", "service", "disk", "terminal", "journal", "python", "folder"}
@@ -64,6 +65,8 @@ class Target:
     exercise: bool = False
     group: str = ""
     fixture: str = ""
+    track_shape: bool = False
+    shape_epoch: int = 1
 
     def __post_init__(self):
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,45}", self.id):
@@ -85,6 +88,13 @@ class Target:
                 raise ValueError("invalid threshold")
         if self.kind in ("service", "journal") and not UNITS.fullmatch(self.unit):
             raise ValueError("invalid unit")
+        if (
+            type(self.track_shape) is not bool
+            or (self.track_shape and self.kind != "http")
+            or type(self.shape_epoch) is not int
+            or self.shape_epoch < 1
+        ):
+            raise ValueError("invalid shape policy")
         if self.kind == "http":
             if type(self.port) is not int or not 1 <= self.port <= 65535:
                 raise ValueError("invalid loopback port")
@@ -153,6 +163,8 @@ class Target:
                 text += f" · {self.field} = {self.expected}"
             if self.latency_ms:
                 text += f" · ≤ {self.latency_ms} ms"
+            if self.track_shape:
+                text += " · 字段基线"
             return text
         if self.kind == "python":
             return "入口文件指纹与语法 · 版本变化时复查"
@@ -207,6 +219,9 @@ def inspect_json(body, target):
         value = json.loads(body)
     except (ValueError, RecursionError, UnicodeError):
         return result(False, "invalid_json")
+    extra = {"_shape": shape.fingerprint(value)} if target.track_shape else {}
+    if not target.field:
+        return result(True, "ok", **extra)
     for key in target.field.split("."):
         if type(value) is not dict or key not in value:
             return result(
@@ -221,6 +236,7 @@ def inspect_json(body, target):
         field=target.field,
         expected=target.expected,
         actual=visible(value),
+        **extra,
     )
 
 
@@ -240,7 +256,7 @@ def probe_http(target):
         res = conn.getresponse()
         if not 200 <= res.status < 300:
             data = result(False, "http_status")
-        elif target.field:
+        elif target.field or target.track_shape:
             data = inspect_json(res.read(MAX_BODY + 1), target)
         else:
             data = result(True, "ok")

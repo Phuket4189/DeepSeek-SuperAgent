@@ -11,6 +11,7 @@ import uuid
 import attention
 import catalog
 import reliability
+import shape
 import usage
 import workflows
 from reports import checked_sample, destination
@@ -76,6 +77,7 @@ class Store:
         workflows.install(self.db)
         catalog.install(self.db)
         attention.install(self.db)
+        shape.install(self.db)
         reliability.install(self.db)
         self.nodes = {}
         self.epoch = uuid.uuid4().hex[:12]

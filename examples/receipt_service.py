@@ -15,7 +15,7 @@ def buggy(rows):
     return sum(rows[:-1])
 
 
-def serve(marker, port=0, lifetime=1800):
+def serve(marker, port=0, lifetime=1800, response=None):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path != "/receipts/smoke":
@@ -31,6 +31,10 @@ def serve(marker, port=0, lifetime=1800):
                     "total": (buggy if phase == "bad" else before)([22, 14, 10]),
                 }
             ).encode()
+            # A JSON dictionary literal doubles as an isolated Python release fixture.
+            # Never import or execute the supplied file.
+            if response:
+                body = json.dumps(json.loads(response.read_text())).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
@@ -58,5 +62,6 @@ if __name__ == "__main__":
     parser.add_argument("--marker", type=Path, required=True)
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--lifetime", type=int, default=1800)
+    parser.add_argument("--response", type=Path)
     args = parser.parse_args()
-    serve(args.marker, args.port, args.lifetime)
+    serve(args.marker, args.port, args.lifetime, args.response)

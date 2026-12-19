@@ -10,6 +10,8 @@
       "path": "/health",
       "field": "status",
       "expected": "ok",
+      "track_shape": true,
+      "shape_epoch": 1,
       "interval": 30,
       "failures": 2,
       "recoveries": 2,

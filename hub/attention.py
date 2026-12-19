@@ -26,6 +26,8 @@ CODES = {
     "stale_log": "日志采集无新快照",
     "device_offline": "设备离线",
     "waiting": "尚未采样",
+    "schema": "响应字段结构变化",
+    "shape_unavailable": "响应结构无法安全归纳",
     "syntax": "入口文件存在语法错误",
     "new_file": "收件目录出现新文件",
     "invalid_file": "文件需要人工检查",

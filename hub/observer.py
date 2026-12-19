@@ -9,6 +9,7 @@ import attention
 import diagnostics
 import inbox_files
 import probes
+import shape
 import usage
 from model import ModelError
 
@@ -50,15 +51,19 @@ class Observer:
             )
         )
 
-    async def read(self, t):
+    async def read(self, t, regular=False):
         if not self.allowed(t):
             return probes.result(None, "sensor_error")
         async with self.bound:
             nodes = self.store.devices()
             try:
-                return await asyncio.wait_for(
+                data = await asyncio.wait_for(
                     asyncio.to_thread(probes.read, t, nodes), 8
                 )
+                if not self.allowed(t):
+                    return probes.result(None, "sensor_error")
+                with self.store.db:
+                    return shape.compare(self.store, t, data, learn=regular)
             except (OSError, TimeoutError, TypeError, ValueError):
                 return probes.result(None, "sensor_error")
 
@@ -83,7 +88,7 @@ class Observer:
         record = s.one("SELECT * FROM sensors WHERE id=?", t.id)
         if not record or record["mode"] == "off" or not record["enabled"]:
             return
-        reading = await self.read(t)
+        reading = await self.read(t, regular=True)
         record_after = s.one("SELECT revision FROM sensors WHERE id=?", t.id)
         if record_after["revision"] != record["revision"]:
             return

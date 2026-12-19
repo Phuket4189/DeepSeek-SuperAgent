@@ -8,6 +8,10 @@ import attention
 from routing import SECRET
 
 RECOMMENDATIONS = {
+    "schema": (
+        "响应相对最近学习的稳定字段结构发生变化，即使 HTTP 仍然正常也可能影响调用方。",
+        "对照发布前后的返回结构和调用方使用的字段。如是预期变更，人工确认后再更新基线。",
+    ),
     "wrong_value": (
         "接口可达但返回值违反业务约定。可能涉及版本、过滤条件或计算逻辑。",
         "用固定样例重算预期值，比较最近发布前后的结果。",
@@ -49,6 +53,11 @@ RECOMMENDATIONS = {
     "timeout": ("读取接口超时。", "核对服务负载、依赖响应和部署变更。"),
 }
 LABEL = {
+    "missing": "稳定字段缺失数",
+    "changed": "类型变化数",
+    "stable_fields": "稳定字段数",
+    "baseline_samples": "学习样本数",
+    "load_1m": "1 分钟负载",
     "status": "HTTP 状态",
     "ms": "延迟（ms）",
     "field": "字段",
