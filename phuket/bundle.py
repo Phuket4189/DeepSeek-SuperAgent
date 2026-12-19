@@ -52,7 +52,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def licenses(go, binary):
+def licenses(go, binary, module_dir="phuket"):
     def query(*args):
         return subprocess.check_output([go, *args], cwd=ROOT, text=True).strip()
     toolchain = Path(query("env", "GOROOT"))
@@ -60,10 +60,12 @@ def licenses(go, binary):
     packages = set()
     for line in query("version", "-m", str(binary)).splitlines():
         parts = line.split()
-        if parts and parts[0] == "dep" and parts[1] != "superagent.local/demo":
+        if parts and parts[0] == "dep" and parts[1] not in {
+            "superagent.local/demo", "github.com/Phuket4189/DeepSeek-SuperAgent/phuket"
+        }:
             packages.add((parts[1], parts[2]))
     for module, version in sorted(packages):
-        root = Path(query("-C", "phuket", "list", "-m", "-f", "{{.Dir}}", module))
+        root = Path(query("-C", module_dir, "list", "-m", "-f", "{{.Dir}}", module))
         paths = sorted(root.glob("LICENSE*"))
         if not paths or not root.is_absolute():
             raise RuntimeError("missing license for " + module)

@@ -135,3 +135,7 @@ m2-platforms:
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(M2_BUILD) -o "$(CURDIR)/build/phuket-mesh-darwin-arm64" ./cmd/phuket-mesh
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(M2_BUILD) -o "$(CURDIR)/build/phuket-mesh-linux-amd64" ./cmd/phuket-mesh
 	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(M2_BUILD) -o "$(CURDIR)/build/phuket-mesh-windows-amd64.exe" ./cmd/phuket-mesh
+
+.PHONY: m2-bundles
+m2-bundles: m2-platforms
+	GO="$(GO)" $(PYTHON) -B phuket/mesh/package_trial.py
