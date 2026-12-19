@@ -42,3 +42,7 @@ eval:
 .PHONY: integration
 integration:
 	GO="$(GO)" $(PYTHON) evals/contract.py
+
+.PHONY: autonomy
+autonomy:
+	$(PYTHON) evals/autonomy.py

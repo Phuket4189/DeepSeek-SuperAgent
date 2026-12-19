@@ -26,6 +26,10 @@ func TestLoopbackBoundary(t *testing.T) {
 		{"POST", "/rpc", "", "", "finish", true, 400},
 		{"POST", "/rpc", "", "", "hello", true, 400},
 		{"POST", "/rpc", "", "", "infer", true, 400},
+		{"POST", "/rpc", "", "", "file_observed", true, 400},
+		{"POST", "/rpc", "", "https://outside.example", "decide", true, 403},
+		{"POST", "/rpc", "", "", "sense_mode", false, 403},
+		{"POST", "/rpc", "", "", "watch", true, 503},
 		{"POST", "/rpc", "", "", "state", true, 503},
 	} {
 		data, _ := json.Marshal(Object{"op": tc.op, "data": Object{}})
