@@ -51,7 +51,7 @@ func check(t *testing.T, s *State, c Command, want string) Result {
 }
 func build(s *State, op, actor string) Command {
 	task := s.Tasks["order"]
-	return Command{V: Protocol, Group: s.Config.Group, ID: op + "-1", Actor: actor, Op: op,
+	return Command{V: Protocol, Group: s.Config.Group, BaseIndex: s.LastIndex(), ID: op + "-1", Actor: actor, Op: op,
 		Epoch: s.Epoch, Task: "order", Revision: task.Revision, Input: "input", Destination: "c",
 		Attempt: "run1", Checkpoint: "sum=36", Review: task.Review, Change: "patch", Effect: task.Effect}
 }
@@ -71,6 +71,9 @@ func TestTakeoverCannotInheritOldWorkerOrLogin(t *testing.T) {
 	stale := build(s, "draft", "a")
 	c := build(s, "promote", "b")
 	c.Ready = []string{"b", "c"}
+	lagged := c
+	lagged.BaseIndex--
+	check(t, s, lagged, "STALE_ROSTER_VIEW")
 	check(t, s, c, "OK")
 	check(t, s, stale, "STALE_EPOCH")
 	check(t, s, build(s, "draft", "a"), "NOT_CORE")

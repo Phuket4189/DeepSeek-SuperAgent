@@ -93,6 +93,7 @@ type Task struct {
 }
 
 type Command struct {
+	BaseIndex   uint64   `json:"base_index,omitempty"`
 	V           int      `json:"v"`
 	Group       string   `json:"group"`
 	ID          string   `json:"id"`
@@ -179,6 +180,9 @@ func (s *State) Apply(c Command, index uint64) Result {
 	var t Task
 	if c.Op == "promote" {
 		// Only the transport's Raft leader can propose this internal operation.
+		if c.BaseIndex != s.LastIndex() {
+			return fail("STALE_ROSTER_VIEW")
+		}
 		next := s.Config.Choose(c.Ready)
 		if next == "" || next == s.Core || !slices.Contains(c.Ready, c.Actor) {
 			return fail("NOT_ELIGIBLE")
@@ -205,6 +209,15 @@ func (s *State) Apply(c Command, index uint64) Result {
 	return r
 }
 
+// LastIndex is the last accepted business event, excluding read fences and
+// refused commands. A campaign cannot use health evidence from older work.
+func (s *State) LastIndex() uint64 {
+	if len(s.Events) == 0 {
+		return 0
+	}
+	return s.Events[len(s.Events)-1].Index
+}
+
 func (s *State) step(t *Task, c Command, actor Member) string {
 	switch c.Op {
 	case "open", "start", "checkpoint", "draft":
@@ -215,7 +228,7 @@ func (s *State) step(t *Task, c Command, actor Member) string {
 		if !actor.Review {
 			return "NOT_REVIEWER"
 		}
-	case "claim", "receipt", "unknown":
+	case "claim", "receipt", "unknown", "conflict":
 		if c.Actor != t.Destination {
 			return "NOT_TARGET"
 		}
@@ -296,11 +309,11 @@ func (s *State) step(t *Task, c Command, actor Member) string {
 			return "NOT_APPROVED"
 		}
 		t.Phase = "claimed"
-	case "unknown":
+	case "unknown", "conflict":
 		if t.Phase != "claimed" {
 			return "BAD_PHASE"
 		}
-		t.Phase = "unknown"
+		t.Phase = c.Op
 	case "receipt":
 		if t.Phase != "claimed" && t.Phase != "unknown" {
 			return "BAD_PHASE"

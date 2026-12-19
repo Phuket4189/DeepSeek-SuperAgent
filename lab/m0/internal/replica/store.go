@@ -28,10 +28,7 @@ func (f *store) Apply(log *raft.Log) any {
 func (f *store) meta() Head {
 	f.mu.RLock()
 	defer f.mu.RUnlock()
-	h := Head{Core: f.state.Core, Epoch: f.state.Epoch}
-	if n := len(f.state.Events); n > 0 {
-		h.Index = f.state.Events[n-1].Index
-	}
+	h := Head{Core: f.state.Core, Epoch: f.state.Epoch, Index: f.state.LastIndex()}
 	for _, v := range f.state.Tasks {
 		if v.Phase == "working" || v.Phase == "claimed" || v.Phase == "unknown" {
 			h.Busy = true

@@ -9,6 +9,7 @@
 | v、group | M0 只接受版本 1 和当前固定设备组 |
 | actor、id | 由设备身份和请求编号去重。重放相同请求返回第一次结果，不能再次消费授权 |
 | epoch | 已提交的应用调度任期，与 Raft 协议任期分开 |
+| base_index | 接管提议所依据的最后一个已接受业务事件。提交时重新核对，拒绝陈旧的设备资格视图 |
 | task、revision | 任务编号保持不变，写操作必须符合当前修订 |
 | attempt、attempt_epoch | 每个执行尝试只在本次调度任期有效 |
 | input、checkpoint | 绑定任务输入版本与可恢复的验证材料 |
@@ -27,6 +28,7 @@
 | 待审 | approve 或 reject | approved 或 rejected |
 | 已批准 | claim | 目标端独占该动作，进入 claimed |
 | 回执明确 | receipt | done |
+| 审批后原件发生变化 | conflict | 保留原件，旧批准不能再次生效 |
 | 结果不明 | unknown | 停在 unknown，只能补查回执，不能再领取 |
 | 尚未领取 | cancel | cancelled，已提交的外部动作不能假装撤销 |
 

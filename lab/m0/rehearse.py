@@ -251,6 +251,7 @@ def changed(f, results):
     expect(f.call("c", "edit", task="changed"), "OK")
     expect(publish(f, "changed"), "TARGET_CHANGED")
     check_target(f, "changed", 0)
+    check(f.sync()["tasks"]["changed"]["phase"] == "conflict", "edit is a known conflict")
     record(results, "user-edited-after-review", writes=0)
 
 
@@ -271,7 +272,7 @@ def run(binary):
         check(len([x for x in history if x["op"] == "claim"]) == 6, "duplicate claim")
         check(len([x for x in history if x["op"] == "receipt"]) == 4, "duplicate receipt")
         for t in s["tasks"].values():
-            check(t["phase"] in ("done", "rejected", "unknown"), "unaccounted task")
+            check(t["phase"] in ("done", "rejected", "unknown", "conflict"), "unaccounted task")
     return {
         "version": 1,
         "scope": "single-host loopback, separate Raft processes and data directories",

@@ -119,11 +119,14 @@ func (l *lab) deliver(c coord.Command, fault string) coord.Result {
 	}
 	receipt, err := l.target.Publish(t, v.Config.Group, l.id)
 	if err != nil {
+		if errors.Is(err, orders.ErrChanged) {
+			if r := l.record(t, v.Epoch, "conflict", ""); r.Code != "OK" {
+				return r
+			}
+			return code("TARGET_CHANGED")
+		}
 		if r := l.record(t, v.Epoch, "unknown", ""); r.Code != "OK" {
 			return r
-		}
-		if errors.Is(err, orders.ErrChanged) {
-			return code("TARGET_CHANGED")
 		}
 		return code("EFFECT_UNKNOWN")
 	}

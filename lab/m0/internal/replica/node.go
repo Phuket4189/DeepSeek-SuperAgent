@@ -276,7 +276,7 @@ func (n *Node) watch() {
 		if rounds < required {
 			continue
 		}
-		n.apply(coord.Command{V: coord.Protocol, Group: n.group.Group, Op: "promote", Actor: n.mesh.id,
+		n.apply(coord.Command{V: coord.Protocol, Group: n.group.Group, Op: "promote", Actor: n.mesh.id, BaseIndex: h.Index,
 			ID: fmt.Sprintf("term/%d/%s/%d", h.Epoch+1, next, h.Index), Epoch: h.Epoch, Ready: ready})
 		rounds = 0
 	}
