@@ -13,7 +13,7 @@ make m1-build
 
 | 想验证的能力 | 本机复现 | 得到的证据 |
 | --- | --- | --- |
-| [M0 调度权接管](lab/m0/README.md) | `make m0` | [12 个故障场景](lab/m0/RESULTS.md)及独立的[三机接管试验](lab/m0/FIELD.md) |
+| [M0 调度权接管](lab/m0/README.md) | `make m0` | [12 个故障场景](lab/m0/RESULTS.md)及独立的[三台实机 30 次接管](lab/m0/FIELD.md) |
 | [M1 单机运行](phuket/README.md) | `make m1` | [离线统计、模型规划、重启恢复与审阅保存](phuket/RESULTS.md) |
 | [M2 设备协作](phuket/mesh/README.md) | `make m2` | 本机四进程演练。[实机记录](phuket/mesh/RESULTS.md)另外使用了三台电脑 |
 | [M3 工程快照](phuket/snapshot/README.md) | `make m3` | [未提交修改、分块续传、定向检查、冲突和审批](phuket/snapshot/RESULTS.md) |
