@@ -23,6 +23,13 @@ device.pub
 .ssh/
 .superagent/
 .phuket-agent/
+.phuket-mesh/
+public-card.json
+membership.json
+invitation*.json
+mesh.lock
+phuket/mesh/phuket-mesh
+phuket/mesh/cmd/phuket-mesh/phuket-mesh
 endpoint.json
 .session-*
 core.lock
