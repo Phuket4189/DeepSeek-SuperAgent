@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Assemble private, reproducible development bundles; never read a user's profile."""
+
 import argparse
 import hashlib
 import os
-from pathlib import Path
 import subprocess
 import zipfile
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TARGETS = ("darwin-arm64", "linux-amd64", "windows-amd64")
@@ -55,14 +56,24 @@ def sha(data):
 def licenses(go, binary, module_dir="phuket"):
     def query(*args):
         return subprocess.check_output([go, *args], cwd=ROOT, text=True).strip()
+
     toolchain = Path(query("env", "GOROOT"))
-    files = {"licenses/Go/" + name: (toolchain / name).read_bytes() for name in ("LICENSE", "PATENTS")}
+    files = {
+        "licenses/Go/" + name: (toolchain / name).read_bytes()
+        for name in ("LICENSE", "PATENTS")
+    }
     packages = set()
     for line in query("version", "-m", str(binary)).splitlines():
         parts = line.split()
-        if parts and parts[0] == "dep" and parts[1] not in {
-            "superagent.local/demo", "github.com/Phuket4189/DeepSeek-SuperAgent/phuket"
-        }:
+        if (
+            parts
+            and parts[0] == "dep"
+            and parts[1]
+            not in {
+                "superagent.local/demo",
+                "github.com/Phuket4189/DeepSeek-SuperAgent/phuket",
+            }
+        ):
             packages.add((parts[1], parts[2]))
     for module, version in sorted(packages):
         root = Path(query("-C", module_dir, "list", "-m", "-f", "{{.Dir}}", module))
@@ -81,24 +92,32 @@ def assemble(target, dest, go):
     windows = target.startswith("windows-")
     suffix = ".exe" if windows else ""
     binary = ROOT / "build" / ("phuket-" + target + suffix)
-    launcher = "Start." + ("cmd" if windows else "command" if target.startswith("darwin") else "sh")
+    launcher = "Start." + (
+        "cmd" if windows else "command" if target.startswith("darwin") else "sh"
+    )
     files = {
         "phuket" + suffix: binary.read_bytes(),
         launcher: (WINDOWS if windows else SHELL).encode(),
         "README.md": (ROOT / "phuket" / "README.md").read_bytes(),
         "RESULTS.md": (ROOT / "phuket" / "RESULTS.md").read_bytes(),
-        "examples/orders.csv": (ROOT / "phuket" / "examples" / "orders.csv").read_bytes(),
+        "examples/orders.csv": (
+            ROOT / "phuket" / "examples" / "orders.csv"
+        ).read_bytes(),
         "使用说明.txt": README.encode(),
         **licenses(go, binary),
     }
-    files["SHA256SUMS"] = "".join(sha(files[k]) + "  " + k + "\n" for k in sorted(files)).encode()
+    files["SHA256SUMS"] = "".join(
+        sha(files[k]) + "  " + k + "\n" for k in sorted(files)
+    ).encode()
     name = "Phuket-Agent-0.1.0-m1-" + target
     output = dest / (name + ".zip")
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as z:
         for path, data in sorted(files.items()):
             item = zipfile.ZipInfo(name + "/" + path)
             item.create_system = 3
-            item.external_attr = (0o100755 if path in ("phuket" + suffix, launcher) else 0o100644) << 16
+            item.external_attr = (
+                0o100755 if path in ("phuket" + suffix, launcher) else 0o100644
+            ) << 16
             z.writestr(item, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=8)
     with zipfile.ZipFile(output) as z:
         if z.testzip() or any(z.read(name + "/" + k) != v for k, v in files.items()):
