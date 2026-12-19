@@ -74,3 +74,30 @@ m0-series:
 .PHONY: m0-probes
 m0-probes:
 	@$(PYTHON) -B lab/m0/probe_kernels.py
+
+.PHONY: m1 m1-test m1-race m1-build m1-replay m1-platforms
+M1_ROUNDS ?= 1
+M1_BUILD = $(GO) -C phuket build -trimpath -buildvcs=false -ldflags='$(LDFLAGS)'
+m1: m1-test m1-replay
+
+m1-test:
+	$(GO) -C phuket mod verify
+	$(GO) -C phuket vet ./...
+	$(GO) -C phuket test -count=1 ./...
+	@if command -v node >/dev/null; then node --check phuket/internal/workbench/assets/app.js; fi
+
+m1-race:
+	$(GO) -C phuket test -race -count=1 -shuffle=on ./...
+
+m1-build:
+	mkdir -p build
+	CGO_ENABLED=0 $(M1_BUILD) -o "$(CURDIR)/build/phuket" ./cmd/phuket
+
+m1-replay: m1-build
+	$(PYTHON) -B phuket/acceptance.py build/phuket --rounds "$(M1_ROUNDS)"
+
+m1-platforms:
+	mkdir -p build
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(M1_BUILD) -o "$(CURDIR)/build/phuket-darwin-arm64" ./cmd/phuket
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(M1_BUILD) -o "$(CURDIR)/build/phuket-linux-amd64" ./cmd/phuket
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(M1_BUILD) -o "$(CURDIR)/build/phuket-windows-amd64.exe" ./cmd/phuket
