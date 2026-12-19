@@ -1,12 +1,26 @@
 # DeepSeek SuperAgent
 
-**[Phuket Agent · M3 工程快照试验](phuket/snapshot/README.md)**　带上已保存的未提交工作，保留分派后的用户修改，按影响范围验证合并候选。运行 `make m3` 重放五条合成工程交接流程。[两次实机交接与 2 GiB 试验](phuket/snapshot/RESULTS.md)。M3 使用独立演练程序，没有向设备工作台开放工程写入权限。
+## Phuket Agent · 个人设备试用版
 
-**[Phuket Agent · M2 设备协作试用版](phuket/mesh/README.md)**　通过自己的私网配对电脑。固定核心按授权、平台和实际负载分配文件统计与校验，三端同步任务进度和报告。[实机结果](phuket/mesh/RESULTS.md)覆盖 12 项任务。可用 `make m2` 在一台电脑上重放独立的四进程演练。
+**先从 [M2 设备协作](phuket/mesh/README.md) 开始。** 用自己的电脑组成一个测试组，在任意一端交代任务。固定核心按授权、系统、CPU 和可用内存分配文件统计与校验工作。三端可以查看同一任务的执行进度、选择依据和报告。[三台实机验收](phuket/mesh/RESULTS.md)核对了 12 个任务、36 份设备视图。
 
-**[Phuket Agent · M1 单机试用版](phuket/README.md)**　用 `make m1-build` 编译，再运行 `./build/phuket serve --open`。试一遍「核对订单金额」，从暂停、复算到审阅保存。支持离线工具和逐次选择的模型解读，使用独立的本机目录和端口。运行 `make m1` 可重放 16 项进程级检查。
+如果只想先在一台电脑上试用，可以运行下面两条命令，打开 [M1 单机工作台](phuket/README.md)，选择「核对订单金额」。默认离线执行，模型解读按任务选择。
 
-**Phuket Agent · [M0 核心接管验证](lab/m0/README.md)**　[12 个故障场景与实测结果](lab/m0/RESULTS.md) · [协议与审批约束](lab/m0/PROTOCOL.md)。在仓库根目录运行 `make m0` 可复现三进程演练，测试数据位于独立的临时目录。M0 与下方 2.1.0 服务分开构建。
+```sh
+make m1-build
+./build/phuket serve --open
+```
+
+| 想验证的能力 | 本机复现 | 得到的证据 |
+| --- | --- | --- |
+| [M0 调度权接管](lab/m0/README.md) | `make m0` | [12 个故障场景](lab/m0/RESULTS.md)及独立的[三机接管试验](lab/m0/FIELD.md) |
+| [M1 单机运行](phuket/README.md) | `make m1` | [离线统计、模型规划、重启恢复与审阅保存](phuket/RESULTS.md) |
+| [M2 设备协作](phuket/mesh/README.md) | `make m2` | 本机四进程演练。[实机记录](phuket/mesh/RESULTS.md)另外使用了三台电脑 |
+| [M3 工程快照](phuket/snapshot/README.md) | `make m3` | [未提交修改、分块续传、定向检查、冲突和审批](phuket/snapshot/RESULTS.md) |
+
+这些入口分别构建、使用独立目录。四个默认演练都在本机使用合成数据。M0 的接管试验与 M3 的工程写回还未接入 M2 工作台。试用期间没有对旧版数据库做升级或迁移。
+
+## 既有 SuperAgent 2.1.0
 
 **2.1.0** · 一个面向个人设备的主动工作助理。服务器发现异常后自行复查、整理证据，在你返回时提交一份待审草稿。Mac、Windows 与 Linux 能接力完成任务，并同步对话、记忆和成果。
 
