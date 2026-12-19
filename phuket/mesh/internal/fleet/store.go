@@ -281,10 +281,7 @@ func (s *Store) Revoke(device, grant string) error {
 		if n, e := r.RowsAffected(); e != nil || n != 1 {
 			return ErrStale
 		}
-		// Force a lease check on the next heartbeat. Only read-only tasks
-		// are eligible for reassignment in this trial.
-		_, err = tx.Exec("UPDATE jobs SET lease=0 WHERE executor=? AND state IN ('offered','running')", device)
-		return err
+		return revokeJobs(tx, s.now(), device, grant)
 	})
 }
 func (s *Store) Cards() ([]pair.Card, error) {
