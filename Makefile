@@ -79,6 +79,7 @@ m0-probes:
 .PHONY: m0-field-build
 m0-field-build:
 	mkdir -p build/m0-field
+	$(PYTHON) -B lab/m0/test_field.py
 	$(GO) -C lab/m0 test -tags fieldtrial -count=1 ./...
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(GO) -C lab/m0 build -tags fieldtrial -trimpath -buildvcs=false -ldflags='$(LDFLAGS)' -o "$(CURDIR)/build/m0-field/peer-darwin-arm64" ./cmd/m0peer
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) -C lab/m0 build -tags fieldtrial -trimpath -buildvcs=false -ldflags='$(LDFLAGS)' -o "$(CURDIR)/build/m0-field/peer-linux" ./cmd/m0peer

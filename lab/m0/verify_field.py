@@ -124,10 +124,12 @@ def verify_group(group):
     need(group["platforms"] == ["macOS", "Windows", "Linux"], "systems")
     need(group["holder_order"] == ["a", "b"], "candidate order")
     need(type(group["group"]) is int and group["group"] >= 1, "group number")
+    need(type(group["complete"]) is bool, "completion signal")
     samples = group["samples"]
     need(1 <= len(samples) <= 6, "trial size")
     times = []
     last = 0
+    last_commit = 0
     for i, s in enumerate(samples, 1):
         name = f"restart-{i:02d}"
         need(s["task"] == name, "schedule sequence")
@@ -159,13 +161,20 @@ def verify_group(group):
         )
         need([x["actor"] for x in events] == list("aaabc"), "actors")
         need([x["epoch"] for x in events] == [a, a, a, b, b], "terms")
+        need(
+            [x["phase"] for x in events]
+            == ["planned", "working", "working", "working", "cancelled"],
+            "invalid state transition",
+        )
         indices = [x["index"] for x in events]
         need(
             sorted(set(indices)) == indices
+            and all(type(x) is int for x in indices)
+            and indices[0] > last_commit
             and all(x.get("task") == name for x in events),
             "order of commitments",
         )
-        need(events[-1]["phase"] == "cancelled", "final state")
+        last_commit = indices[-1]
         need(type(s["ms"]) is int and s["ms"] > 0, "elapsed time")
         times.append(s["ms"])
     return times
