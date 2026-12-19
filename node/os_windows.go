@@ -59,3 +59,8 @@ func openURL(url string) error {
 }
 
 func detachConsole() { kernel.NewProc("FreeConsole").Call() }
+
+func singleLink(f *os.File, info os.FileInfo) bool {
+	var meta syscall.ByHandleFileInformation
+	return syscall.GetFileInformationByHandle(syscall.Handle(f.Fd()), &meta) == nil && meta.NumberOfLinks == 1 && meta.FileAttributes&syscall.FILE_ATTRIBUTE_REPARSE_POINT == 0
+}

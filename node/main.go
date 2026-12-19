@@ -16,17 +16,20 @@ import (
 	"path/filepath"
 	"regexp"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 )
 
-const version = "1.5.0"
+const version = "2.0.0"
 
 type config struct {
 	Hub  string
 	Port int
 }
 type agent struct {
+	inboxUntil        atomic.Int64
+	inboxReady        atomic.Bool
 	config            config
 	root, addr, token string
 	mu                sync.RWMutex
@@ -79,6 +82,7 @@ func (a *agent) serve() error {
 	go func() {
 		a.initHardware()
 		go a.transport(ctx)
+		go a.watchInbox(ctx)
 		a.poll(ctx)
 	}()
 	go func() {

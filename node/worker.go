@@ -49,6 +49,7 @@ func (a *agent) poll(ctx context.Context) {
 			continue
 		}
 		data := a.metrics(false)
+		data["inbox_ready"] = a.inboxReady.Load()
 		if current != nil {
 			for k, v := range current.proof() {
 				data[k] = v
@@ -56,14 +57,20 @@ func (a *agent) poll(ctx context.Context) {
 		}
 		timeout, stop := context.WithTimeout(ctx, 10*time.Second)
 		var response struct {
-			Job    *job
-			Cancel bool
+			WatchInbox bool `json:"watch_inbox"`
+			Job        *job
+			Cancel     bool
 		}
 		err := c.call(timeout, "poll", data, &response)
 		stop()
 		if err != nil {
 			c.stop()
 			continue
+		}
+		if response.WatchInbox {
+			a.inboxUntil.Store(time.Now().Unix() + 10)
+		} else {
+			a.inboxUntil.Store(0)
 		}
 		if response.Cancel && cancel != nil {
 			cancel()

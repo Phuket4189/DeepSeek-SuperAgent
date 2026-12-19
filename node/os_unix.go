@@ -3,6 +3,7 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"syscall"
 )
@@ -17,3 +18,8 @@ func freeGB(path string) uint64 {
 	return uint64(stat.Bavail) * uint64(stat.Bsize) / (1 << 30)
 }
 func detachConsole() {}
+
+func singleLink(_ *os.File, info os.FileInfo) bool {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	return ok && stat.Nlink == 1
+}
