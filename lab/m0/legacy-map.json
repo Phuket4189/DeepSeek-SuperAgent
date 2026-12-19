@@ -1,0 +1,27 @@
+{
+  "baseline": "5e47fd9e21c432f309886ae4d9d21df216725aa6",
+  "version": "2.1.0",
+  "routes": 32,
+  "tables": {
+    "threads": "Conversation",
+    "tasks": "Task + input manifest",
+    "jobs": "Step + Attempt + artifact",
+    "events": "Historical event",
+    "thread_notes": "Thread preference",
+    "memories": "Memory",
+    "workflow_steps": "Plan dependency",
+    "recipes": "Reusable plan",
+    "task_inputs": "Input lineage",
+    "feedback": "User feedback",
+    "metered_tasks": "Usage coverage",
+    "model_calls": "Inference receipt",
+    "delivery_samples": "Reliability sample",
+    "last_decision": "Routing evidence",
+    "sensors": "Sensor registration",
+    "observations": "Incident + review status",
+    "observation_budget": "Observation allowance",
+    "service_cycles": "Service generation",
+    "release_checks": "Release evidence",
+    "response_shapes": "Source schema baseline"
+  }
+}

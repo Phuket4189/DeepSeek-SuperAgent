@@ -46,3 +46,8 @@ integration:
 .PHONY: autonomy
 autonomy:
 	$(PYTHON) evals/autonomy.py
+
+.PHONY: m0-baseline
+m0-baseline:
+	$(PYTHON) evals/replay.py
+	$(PYTHON) -B lab/m0/baseline.py
