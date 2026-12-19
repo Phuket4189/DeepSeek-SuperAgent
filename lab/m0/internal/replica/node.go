@@ -135,6 +135,16 @@ func (n *Node) Close() error {
 	return errors.Join(shutdown, n.db.Close())
 }
 func (n *Node) Snapshot() error { return n.raft.Snapshot().Error() }
+
+// Confirm asks for a committed read fence. Two disconnected followers may
+// agree with each other and still be behind a recently crashed leader.
+func (n *Node) Confirm() (Status, error) {
+	if err := n.raft.Barrier(time.Second).Error(); err != nil {
+		return Status{}, err
+	}
+	return n.View(), nil
+}
+
 func (n *Node) View() Status {
 	_, leader := n.raft.LeaderWithID()
 	return Status{Leader: string(leader), Role: n.raft.State().String(), Applied: n.raft.AppliedIndex(), State: n.fsm.view()}

@@ -51,3 +51,17 @@ autonomy:
 m0-baseline:
 	$(PYTHON) evals/replay.py
 	$(PYTHON) -B lab/m0/baseline.py
+
+.PHONY: m0 m0-test m0-race m0-replay
+m0: m0-baseline m0-test m0-replay
+
+m0-test:
+	$(GO) -C lab/m0 mod verify
+	$(GO) -C lab/m0 vet ./...
+	$(GO) -C lab/m0 test -count=1 ./...
+
+m0-race:
+	$(GO) -C lab/m0 test -race -count=1 ./...
+
+m0-replay:
+	@GO="$(GO)" $(PYTHON) -B lab/m0/rehearse.py

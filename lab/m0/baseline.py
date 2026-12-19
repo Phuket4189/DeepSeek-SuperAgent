@@ -1,4 +1,5 @@
 """Exercise a deterministic 2.1.0 fixture and inspect an offline backup, never a live hub."""
+
 import hashlib
 import json
 import sqlite3
@@ -10,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "hub"))
-from db import Store, VERSION  # noqa: E402
+from db import VERSION, Store  # noqa: E402
 
 MAPPING = json.loads((HERE / "legacy-map.json").read_text(encoding="utf-8"))
 
@@ -29,17 +30,26 @@ def seed(path):
     with closing(Store(str(path)).db) as db:
         with db:
             db.execute("UPDATE threads SET updated=1")
-            require(db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 0,
-                    "account must start empty")
+            require(
+                db.execute("SELECT count(*) FROM tasks").fetchone()[0] == 0,
+                "account must start empty",
+            )
             db.executemany(
                 """INSERT INTO tasks(id, nonce,thread,source,text,requested,action,status,created,updated)
                    VALUES(?,?,'main','mac','synthetic','auto',?,?,1,1)""",
-                [(1, "order-001", "workflow", "done"), (2, "order-002", "watch", "attention"),
-                 (3, "order-003", "workflow", "paused"), (4, "order-004", "", "planning")],
+                [
+                    (1, "order-001", "workflow", "done"),
+                    (2, "order-002", "watch", "attention"),
+                    (3, "order-003", "workflow", "paused"),
+                    (4, "order-004", "", "planning"),
+                ],
             )
             db.execute("UPDATE tasks SET filename='input.csv',filetext='amount\n46\n' WHERE id=1")
-            db.execute("""INSERT INTO jobs(id,task,required,worker,status,result,artifact,digest)
-                          VALUES(1,1,'1','linux','done','46','output.md',?)""", (digest(b"46"),))
+            db.execute(
+                """INSERT INTO jobs(id,task,required,worker,status,result,artifact,digest)
+                          VALUES(1,1,'1','linux','done','46','output.md',?)""",
+                (digest(b"46"),),
+            )
             db.executescript("""
               INSERT INTO events VALUES(1,1,1,'done','linux','fixture');
               INSERT INTO thread_notes VALUES('main','one page',2,'mac',1);
@@ -74,22 +84,34 @@ def inspect_backup(path):
         db.execute("PRAGMA query_only = ON")
         require(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "integrity")
         require(not db.execute("PRAGMA foreign_key_check").fetchall(), "foreign key")
-        actual = {x[0] for x in db.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        actual = {
+            x[0]
+            for x in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+            )
+        }
         require(actual == MAPPING["tables"].keys(), "table mapping drift")
         ledger = {}
         for table in sorted(actual):
             rows = db.execute(f'SELECT * FROM "{table}" ORDER BY rowid').fetchall()
             require(rows, "fixture lacks " + table)
             ledger[table] = {"rows": len(rows), "sha256": digest(json.dumps(rows).encode())}
-        require(db.execute("SELECT status FROM tasks ORDER BY id").fetchall() ==
-                [("done",), ("attention",), ("paused",), ("planning",)], "task states")
-        require(db.execute("SELECT state,revision FROM observations").fetchone() ==
-                ("attention", 3), "review drift")
-        require(db.execute("SELECT status FROM model_calls").fetchone() == ("pending",),
-                "usage drift")
-        require(db.execute("SELECT filetext FROM tasks WHERE id=1").fetchone() ==
-                ("amount\n46\n",), "lost attachment")
+        require(
+            db.execute("SELECT status FROM tasks ORDER BY id").fetchall()
+            == [("done",), ("attention",), ("paused",), ("planning",)],
+            "task states",
+        )
+        require(
+            db.execute("SELECT state,revision FROM observations").fetchone() == ("attention", 3),
+            "review drift",
+        )
+        require(
+            db.execute("SELECT status FROM model_calls").fetchone() == ("pending",), "usage drift"
+        )
+        require(
+            db.execute("SELECT filetext FROM tasks WHERE id=1").fetchone() == ("amount\n46\n",),
+            "lost attachment",
+        )
         proof = db.execute("""SELECT j.result, j.digest, i.expected FROM jobs j JOIN task_inputs i
                               ON j.id=i.artifact WHERE i.task=3""").fetchone()
         require(proof and digest(proof[0].encode()) == proof[1] == proof[2], "artifact drift")
@@ -109,7 +131,7 @@ def main():
             folder.mkdir()
             source, target = folder / "source.db", folder / "offline.db"
             seed(source)
-            with closing(sqlite3.connect(source.as_uri()+"?mode=ro", uri=True)) as live:
+            with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as live:
                 with closing(sqlite3.connect(target)) as dest:
                     live.backup(dest)
             ledgers.append(inspect_backup(target))
@@ -124,10 +146,21 @@ def main():
             require(str(exc) == "artifact drift", f"unexpected failure: {exc}")
         else:
             raise ValueError("corrupt artifact accepted")
-        print(json.dumps({"commit": MAPPING["baseline"], "version": VERSION,
-                          "synthetic": True, "readonly": True, "workspaces": 2,
-                          "tables": ledgers[0], "corrupt_artifact_rejected": True},
-                         indent=2, sort_keys=True))
+        print(
+            json.dumps(
+                {
+                    "commit": MAPPING["baseline"],
+                    "version": VERSION,
+                    "synthetic": True,
+                    "readonly": True,
+                    "workspaces": 2,
+                    "tables": ledgers[0],
+                    "corrupt_artifact_rejected": True,
+                },
+                indent=2,
+                sort_keys=True,
+            )
+        )
 
 
 if __name__ == "__main__":
