@@ -105,3 +105,33 @@ m1-platforms:
 .PHONY: m1-bundles
 m1-bundles: m1-platforms
 	GO="$(GO)" $(PYTHON) -B phuket/bundle.py
+
+.PHONY: m2 m2-test m2-race m2-web m2-build m2-replay m2-platforms
+M2_BUILD = $(GO) -C phuket/mesh build -trimpath -buildvcs=false -ldflags='$(LDFLAGS)'
+m2: m2-test m2-replay
+
+m2-test:
+	$(GO) -C phuket/mesh mod verify
+	$(GO) -C phuket/mesh vet ./...
+	$(GO) -C phuket/mesh test -count=1 ./...
+	@if command -v node >/dev/null; then node --check phuket/mesh/internal/portal/assets/app.js; fi
+
+m2-race:
+	$(GO) -C phuket/mesh test -race -count=1 -shuffle=on ./...
+
+m2-web:
+	npm --prefix tests/web ci --ignore-scripts --no-fund --no-audit
+	node --test phuket/mesh/portal.test.cjs
+
+m2-build:
+	mkdir -p build
+	CGO_ENABLED=0 $(M2_BUILD) -o "$(CURDIR)/build/phuket-mesh" ./cmd/phuket-mesh
+
+m2-replay: m2-build
+	$(PYTHON) -B phuket/mesh/acceptance.py build/phuket-mesh
+
+m2-platforms:
+	mkdir -p build
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(M2_BUILD) -o "$(CURDIR)/build/phuket-mesh-darwin-arm64" ./cmd/phuket-mesh
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(M2_BUILD) -o "$(CURDIR)/build/phuket-mesh-linux-amd64" ./cmd/phuket-mesh
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(M2_BUILD) -o "$(CURDIR)/build/phuket-mesh-windows-amd64.exe" ./cmd/phuket-mesh
