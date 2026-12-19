@@ -1,5 +1,7 @@
 # DeepSeek SuperAgent
 
+**Phuket Agent · [M0 核心接管验证](lab/m0/README.md)**　[12 个故障场景与实测结果](lab/m0/RESULTS.md) · [协议与审批约束](lab/m0/PROTOCOL.md)。在仓库根目录运行 `make m0` 可复现三进程演练，测试数据位于独立的临时目录。M0 与下方 2.1.0 服务分开构建。
+
 **2.1.0** · 一个面向个人设备的主动工作助理。服务器发现异常后自行复查、整理证据，在你返回时提交一份待审草稿。Mac、Windows 与 Linux 能接力完成任务，并同步对话、记忆和成果。
 
 **[主动工作与审查](docs/AUTONOMY.md)** · **[三端协作指南](docs/WORKFLOWS.md)** · **[设计研究与来源](docs/RESEARCH.md)** · **[验收样例](evals/README.md)**

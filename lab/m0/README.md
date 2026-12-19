@@ -1,5 +1,7 @@
 # Phuket Agent · M0 风险验证
 
+[实验结论与限制](RESULTS.md) · [协议与权限](PROTOCOL.md) · [旧版表映射](legacy-map.json)
+
 本目录只做隔离验证。运行中的 2.1.0 客户端、协调端、用户模型和真实工作目录不参与演练。基线固定在 [5e47fd9](https://github.com/Phuket4189/DeepSeek-SuperAgent/tree/5e47fd9e21c432f309886ae4d9d21df216725aa6)。
 
 ## 运行演练
