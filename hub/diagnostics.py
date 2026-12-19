@@ -8,6 +8,10 @@ import attention
 from routing import SECRET
 
 RECOMMENDATIONS = {
+    "restart_loop": (
+        "进程当前可能在运行，但最近出现密集的重启。",
+        "对照计划发布、退出码和日志时间线，先确认是主动发布还是反复崩溃。",
+    ),
     "schema": (
         "响应相对最近学习的稳定字段结构发生变化，即使 HTTP 仍然正常也可能影响调用方。",
         "对照发布前后的返回结构和调用方使用的字段。如是预期变更，人工确认后再更新基线。",
@@ -64,6 +68,7 @@ LABEL = {
     "expected": "预期",
     "actual": "实际",
     "state": "服务状态",
+    "recent_restarts": "近 5 分钟重启数",
     "restarts": "重启计数",
     "line": "行号",
     "release": "文件指纹",

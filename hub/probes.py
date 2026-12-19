@@ -171,7 +171,7 @@ class Target:
         if self.kind == "folder":
             return "专用收件目录 · 本地统计与校验"
         if self.kind == "service":
-            return "服务运行中"
+            return "进程运行 · 5 分钟内重启少于 3 次"
         if self.kind == "journal":
             return f"近 2 分钟异常计数 < {self.min_errors}"
         fields = []
@@ -279,7 +279,7 @@ def service(target):
                 "/usr/bin/systemctl",
                 "show",
                 "-p",
-                "ActiveState,NRestarts",
+                "ActiveState,NRestarts,InvocationID",
                 "--",
                 target.unit,
             ],
@@ -295,11 +295,20 @@ def service(target):
         if proc.returncode or state not in ENUMS:
             return result(None, "sensor_error")
         active = state == "active"
+        invocation = props.get("InvocationID", "")
+        extra = {}
+        if (
+            active
+            and re.fullmatch("[a-f0-9]{32}", invocation)
+            and invocation != "0" * 32
+        ):
+            extra["release"] = hashlib.sha256(invocation.encode()).hexdigest()[:16]
         return result(
             active,
             "ok" if active else "service_down",
             state=state,
             restarts=int(props.get("NRestarts", 0)),
+            **extra,
         )
     except (OSError, subprocess.SubprocessError, ValueError):
         return result(None, "sensor_error")

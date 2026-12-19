@@ -21,6 +21,7 @@ CODES = {
     "disk_low": "磁盘空间不足",
     "cpu_high": "CPU 持续高负载",
     "errors": "应用日志出现异常",
+    "restart_loop": "服务频繁重启",
     "service_down": "服务未运行",
     "sensor_error": "无法读取状态",
     "stale_log": "日志采集无新快照",
@@ -59,6 +60,8 @@ def install(db):
        CREATE TABLE IF NOT EXISTS observation_budget(task INTEGER NOT NULL REFERENCES tasks(id),
              ts INTEGER NOT NULL, phase TEXT NOT NULL);
        CREATE INDEX IF NOT EXISTS observed_budget_ts ON observation_budget(ts);
+       CREATE TABLE IF NOT EXISTS service_cycles(
+          source TEXT PRIMARY KEY,unit_ref TEXT NOT NULL,last TEXT NOT NULL,restarts INTEGER NOT NULL,observed TEXT NOT NULL);
        CREATE TABLE IF NOT EXISTS release_checks(id INTEGER PRIMARY KEY,source TEXT NOT NULL,observed INTEGER NOT NULL,
              previous TEXT NOT NULL, current TEXT NOT NULL, status TEXT NOT NULL, checks INTEGER NOT NULL DEFAULT 0);
        UPDATE observations SET claimed=0 WHERE state='preparing';
@@ -424,3 +427,50 @@ def deliver(s, item, body, facts, policy="local"):
     _set(s, item["task"], "attention", int(time.time()), body[:18000])
     s.event(item["task"], "attention", "hub", "处理结果已备妥，等待本人审查")
     return True
+
+
+def track_start(s, target, reading, now):
+    """Remember the last active instance across gaps. Rapid restarts must not look healthy."""
+    unit_ref = hashlib.sha256(target.unit.encode()).hexdigest()[:16]
+    record = s.one(
+        "SELECT * FROM service_cycles WHERE source=? AND unit_ref=?",
+        target.id,
+        unit_ref,
+    )
+    previous = record["last"] if record else None
+    cycle = reading.get("release")
+    if not cycle or not reading.get("ok"):
+        return previous
+    recent = (
+        [x for x in json.loads(record["observed"]) if now - 300 < x <= now]
+        if record
+        else []
+    )
+    if record:
+        count = max(
+            int(cycle != previous), reading.get("restarts", 0) - record["restarts"]
+        )
+        if count > 0:
+            recent.extend([now] * min(count, 50))
+    if (
+        not record
+        or cycle != previous
+        or reading.get("restarts", 0) != record["restarts"]
+        or json.dumps(recent) != record["observed"]
+    ):
+        s.db.execute(
+            """INSERT INTO service_cycles VALUES(?,?,?,?,?) ON CONFLICT(source)
+        DO UPDATE SET unit_ref=excluded.unit_ref,last=excluded.last,restarts=excluded.restarts,
+                      observed=excluded.observed""",
+            (
+                target.id,
+                unit_ref,
+                cycle,
+                reading.get("restarts", 0),
+                json.dumps(recent[-50:]),
+            ),
+        )
+    reading["recent_restarts"] = len(recent)
+    if len(recent) >= 3:
+        reading.update(ok=False, code="restart_loop")
+    return previous

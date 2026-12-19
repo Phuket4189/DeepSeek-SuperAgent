@@ -97,8 +97,10 @@ class Observer:
         old = json.loads(record["facts"]).get("release")
         new = reading.get("release")
         with s.db:
+            if t.kind == "service":
+                old = attention.track_start(s, t, reading, now)
             attention.sample(s, t, reading, now)
-        if t.kind == "python" and old and new and old != new:
+        if t.kind in ("python", "service") and old and new and old != new:
             linked = await self.linked_readings(t)
             passed = [item["reading"]["ok"] for item in linked] + [reading["ok"]]
             outcome = (

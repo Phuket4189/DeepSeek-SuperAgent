@@ -174,3 +174,20 @@ class InboxTests(unittest.TestCase):
         self.assertEqual(self.s.state("windows", {})["thread"], regular["thread"])
         explicit = self.s.state("linux", {"thread": self.s.task(task)["thread"]})
         self.assertEqual(explicit["tasks"][0]["status"], "preparing")
+
+    def test_service_instances_and_restart_bursts(self):
+        target = Target("live", "api", "service", unit="demo.service")
+
+        def note(cycle, now, counts=0):
+            sample = result(True, "ok", release=cycle, restarts=counts)
+            with self.s.db:
+                previous = attention.track_start(self.s, target, sample, now)
+            return previous, sample
+
+        self.assertEqual(note("a", 100)[0], None)
+        self.assertEqual(note("b", 101)[0], "a")
+        self.assertEqual(note("b", 102)[1]["recent_restarts"], 1)
+        self.assertEqual(note("c", 103)[1]["recent_restarts"], 2)
+        self.assertEqual(note("d", 104)[1]["code"], "restart_loop")
+        self.assertEqual(note("d", 405)[1]["code"], "ok")
+        self.assertEqual(note("e", 410, 4)[1]["recent_restarts"], 4)
