@@ -1,0 +1,35 @@
+[Unit]
+Description=SuperAgent error counters for %i.service
+After=systemd-journald.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+Group=sa-hub
+SupplementaryGroups=systemd-journal
+ExecStart=/usr/bin/python3 -I -B /opt/superagent/logbridge.py %i
+RuntimeDirectory=superagent-signals-%i
+RuntimeDirectoryMode=0750
+UMask=0027
+Restart=on-failure
+RestartSec=5
+ProtectSystem=strict
+ProtectHome=true
+PrivateNetwork=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+InaccessiblePaths=-/var/lib/superagent -/etc/superagent -/run/superagent
+CapabilityBoundingSet=
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryMax=96M
+TasksMax=8
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target
