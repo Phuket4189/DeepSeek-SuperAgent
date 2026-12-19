@@ -1,5 +1,7 @@
 # DeepSeek SuperAgent
 
+**[Phuket Agent · M1 单机试用版](phuket/README.md)**　用 `make m1-build` 编译，再运行 `./build/phuket serve --open`。试一遍「核对订单金额」，从暂停、复算到审阅保存。支持离线工具和逐次选择的模型解读，使用独立的本机目录和端口。运行 `make m1` 可重放 16 项进程级检查。
+
 **Phuket Agent · [M0 核心接管验证](lab/m0/README.md)**　[12 个故障场景与实测结果](lab/m0/RESULTS.md) · [协议与审批约束](lab/m0/PROTOCOL.md)。在仓库根目录运行 `make m0` 可复现三进程演练，测试数据位于独立的临时目录。M0 与下方 2.1.0 服务分开构建。
 
 **2.1.0** · 一个面向个人设备的主动工作助理。服务器发现异常后自行复查、整理证据，在你返回时提交一份待审草稿。Mac、Windows 与 Linux 能接力完成任务，并同步对话、记忆和成果。

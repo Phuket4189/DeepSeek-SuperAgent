@@ -101,3 +101,7 @@ m1-platforms:
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(M1_BUILD) -o "$(CURDIR)/build/phuket-darwin-arm64" ./cmd/phuket
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(M1_BUILD) -o "$(CURDIR)/build/phuket-linux-amd64" ./cmd/phuket
 	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(M1_BUILD) -o "$(CURDIR)/build/phuket-windows-amd64.exe" ./cmd/phuket
+
+.PHONY: m1-bundles
+m1-bundles: m1-platforms
+	GO="$(GO)" $(PYTHON) -B phuket/bundle.py
