@@ -66,6 +66,11 @@ m0-race:
 m0-replay:
 	@GO="$(GO)" $(PYTHON) -B lab/m0/rehearse.py
 
+.PHONY: m0-series
+M0_ROUNDS ?= 30
+m0-series:
+	@GO="$(GO)" $(PYTHON) -B lab/m0/rehearse.py --rounds "$(M0_ROUNDS)"
+
 .PHONY: m0-probes
 m0-probes:
 	@$(PYTHON) -B lab/m0/probe_kernels.py

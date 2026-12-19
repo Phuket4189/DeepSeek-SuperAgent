@@ -2,7 +2,9 @@
 
 import argparse
 import json
+import math
 import os
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -255,6 +257,44 @@ def changed(f, results):
     record(results, "user-edited-after-review", writes=0)
 
 
+def cancelled(f, results):
+    prepare(f, "withdrawn")
+    decide(f, "withdrawn")
+    claim = f.command(f.sync(), "withdrawn", "claim")
+    issue(f, "c", f.command(f.sync(), "withdrawn", "cancel"))
+    current = f.sync()
+    expect(f.call("c", "deliver", cmd=claim), "NOT_APPROVED")
+    check(current["tasks"]["withdrawn"]["phase"] == "cancelled", "late claim after cancellation")
+    check_target(f, "withdrawn", 0)
+    record(results, "cancel-before-write", writes=0)
+
+
+def receipt_across_core_change(f, results):
+    """Lose the recipient response AND the primary before reconciliation."""
+    task = "compound"
+    prepare(f, task)
+    approved = decide(f, task)
+    expect(publish(f, task, "after_write"), "CRASH")
+    f.kill("c")
+    first = f.sync("a")
+    check(first["tasks"][task]["phase"] == "claimed", "missing claim")
+    # Never assume the two survivors can both be stopped without losing quorum.
+    f.spawn("c")
+    f.sync("a")
+    f.kill("a")
+    other = f.sync("b")
+    check(other["tasks"][task]["effect"] == approved["effect"], "new effect after failover")
+    expect(publish(f, task), "NOT_APPROVED")
+    expect(f.call("c", "reconcile", task=task), "OK")
+    check_target(f, task, 1)
+    f.spawn("a")
+    s = f.sync("a")
+    events = [ev["op"] for ev in s["events"] if ev.get("task") == task]
+    for action in ("approve", "claim", "receipt"):
+        check(events.count(action) == 1, f"unexpected {action} count")
+    record(results, "ack-lost-and-core-killed", approvals=1, claims=1, writes=1, receipts=1)
+
+
 def run(binary):
     results = []
     single(binary, results)
@@ -262,6 +302,8 @@ def run(binary):
     partition(binary, results)
     with Fleet(binary) as f:
         handoff(f, results)
+        receipt_across_core_change(f, results)
+        cancelled(f, results)
         for fault in FAULTS:
             lost_response(f, fault, results)
         changed(f, results)
@@ -269,10 +311,13 @@ def run(binary):
         history = s["events"]
         indices = [x["index"] for x in history]
         check(indices == sorted(set(indices)), "duplicate committed event")
-        check(len([x for x in history if x["op"] == "claim"]) == 6, "duplicate claim")
-        check(len([x for x in history if x["op"] == "receipt"]) == 4, "duplicate receipt")
+        check(len([x for x in history if x["op"] == "claim"]) == 7, "duplicate claim")
+        check(len([x for x in history if x["op"] == "receipt"]) == 5, "duplicate receipt")
         for t in s["tasks"].values():
-            check(t["phase"] in ("done", "rejected", "unknown", "conflict"), "unaccounted task")
+            check(
+                t["phase"] in ("done", "rejected", "unknown", "conflict", "cancelled"),
+                "unaccounted task",
+            )
     return {
         "version": 1,
         "scope": "single-host loopback, separate Raft processes and data directories",
@@ -290,10 +335,36 @@ def run(binary):
     }
 
 
+def series(binary, count):
+    """Nearest-rank p95. Fail fast; never drop an unsuccessful run."""
+    trials = []
+    for seq in range(1, count + 1):
+        print(f"Trial {seq}/{count}", file=sys.stderr, flush=True)
+        trials.append(run(binary))
+    times = sorted(
+        next(c["takeover_ms"] for c in t["cases"] if c["case"] == "core-kill-and-fallback")
+        for t in trials
+    )
+    return {
+        "rounds": count,
+        "checks": sum(len(t["cases"]) for t in trials),
+        "takeover_ms": {
+            "min": min(times),
+            "median": statistics.median(times),
+            "p95": times[math.ceil(count * 0.95) - 1],
+            "max": max(times),
+        },
+        "trials": trials,
+    }
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("binary", type=Path, nargs="?", help="existing local M0 test binary")
+    p.add_argument("--rounds", type=int, default=1, help="number of fresh runs (1–100)")
     args = p.parse_args()
+    if not 1 <= args.rounds <= 100:
+        p.error("--rounds must be between 1 and 100")
     with tempfile.TemporaryDirectory(prefix="phuket-build-") as tmp:
         binary = args.binary or Path(tmp) / ("m0peer.exe" if os.name == "nt" else "m0peer")
         if not args.binary:
@@ -312,4 +383,5 @@ if __name__ == "__main__":
                 check=True,
                 timeout=300,
             )
-        print(json.dumps(run(binary), ensure_ascii=False, indent=2))
+        report = run(binary) if args.rounds == 1 else series(binary, args.rounds)
+        print(json.dumps(report, ensure_ascii=False, indent=2))
