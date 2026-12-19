@@ -125,6 +125,10 @@ class Target:
                 )
         if self.kind in ("terminal", "folder") and self.node not in LABELS:
             raise ValueError("invalid device")
+        if self.kind == "folder" and (
+            self.id != "inbox-" + self.node or self.mode == "observe"
+        ):
+            raise ValueError("folder ID and device must match; select auto or off")
         if self.kind in ("disk", "terminal"):
             if (
                 type(self.free_min) is not int
