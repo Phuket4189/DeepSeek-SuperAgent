@@ -14,13 +14,14 @@ import (
 )
 
 type Receipt struct {
-	Task      string `json:"task"`
-	Review    string `json:"review"`
-	Action    string `json:"decision"`
-	Previous  string `json:"previous"`
-	Candidate string `json:"candidate"`
-	Completed int    `json:"completed_files"`
-	State     string `json:"state"`
+	Task         string `json:"task"`
+	Review       string `json:"review"`
+	Action       string `json:"decision"`
+	Previous     string `json:"previous"`
+	Candidate    string `json:"candidate"`
+	Completed    int    `json:"completed_files"`
+	State        string `json:"state"`
+	RecoveryPath string `json:"explicit_restore_path,omitempty"`
 }
 type journal struct {
 	Receipt
@@ -97,6 +98,20 @@ func (t *Target) indexSeal(ctx context.Context, r *os.Root) (string, error) {
 	return hash(b), nil
 }
 
+func (t *Target) deliveryLock() (*flock.Flock, error) {
+	lpath := filepath.Join(t.store.dir, "delivery.lock")
+	if info, err := os.Lstat(lpath); err == nil && !info.Mode().IsRegular() {
+		return nil, ErrUnsafe
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	lock := flock.New(lpath)
+	if err := lock.Lock(); err != nil {
+		return nil, err
+	}
+	return lock, nil
+}
+
 // Decide is a target-local API, not a remotely callable execution tool.
 // The operator must supply the exact review ID that was displayed. Never
 // reinterpret an action on an earlier revision as approval of a new one.
@@ -107,14 +122,8 @@ func (t *Target) Decide(ctx context.Context, review Review, expected, action str
 	if action != "approve" && action != "reject" && action != "automatic" {
 		return Receipt{}, ErrApproval
 	}
-	lpath := filepath.Join(t.store.dir, "delivery.lock")
-	if info, err := os.Lstat(lpath); err == nil && !info.Mode().IsRegular() {
-		return Receipt{}, ErrUnsafe
-	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return Receipt{}, err
-	}
-	lock := flock.New(lpath)
-	if err := lock.Lock(); err != nil {
+	lock, err := t.deliveryLock()
+	if err != nil {
 		return Receipt{}, err
 	}
 	defer lock.Close()
@@ -129,6 +138,9 @@ func (t *Target) Decide(ctx context.Context, review Review, expected, action str
 		}
 		if j.State == "applied" || j.State == "rejected" {
 			return j.Receipt, nil
+		}
+		if j.State == "restored" || j.State == "restoring" {
+			return j.Receipt, ErrChanged
 		}
 		if j.State != "writing" {
 			return Receipt{}, ErrUncertain
