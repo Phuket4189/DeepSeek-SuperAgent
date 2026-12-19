@@ -99,7 +99,7 @@ func (l *lab) deliver(c coord.Command, fault string) coord.Result {
 		os.Exit(72)
 	}
 	// Wait for our own materialized state as well as the leader's acknowledgement.
-	until := time.Now().Add(1500 * time.Millisecond)
+	until := time.Now().Add(viewTimeout)
 	for {
 		v = l.node.View().State
 		t = v.Tasks[c.Task]
@@ -209,6 +209,9 @@ func (l *lab) operate(q request) any {
 	}
 }
 
+var binder = replica.Bind
+var viewTimeout = 1500 * time.Millisecond
+
 func run() error {
 	id := flag.String("id", "", "one-letter test identity")
 	listen := flag.String("bind", "127.0.0.1:0", "private loopback address")
@@ -218,7 +221,7 @@ func run() error {
 	if err != nil || string(marker) != "synthetic-"+*id {
 		return errors.New("requires a runner-created M0 directory")
 	}
-	mesh, err := replica.Bind(".", *id, *listen)
+	mesh, err := binder(".", *id, *listen)
 	if err != nil {
 		return err
 	}

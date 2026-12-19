@@ -1,4 +1,5 @@
-// Package replica runs one fixed, loopback-only Raft voter per lab process.
+// Package replica runs one fixed Raft voter per lab process. The standard
+// build has only the loopback binder. Field trials need a separate build tag.
 package replica
 
 import (
@@ -89,6 +90,7 @@ func (w *wire) Close() error {
 // Traffic isolation closes *existing* Raft connections as well as new dials.
 // Control via local stdin remains available to inspect the isolated side.
 type Mesh struct {
+	field    map[string]netip.Addr
 	ln       net.Listener
 	id       string
 	cert     tls.Certificate
@@ -111,6 +113,9 @@ func Bind(dir, id, address string) (*Mesh, error) {
 	if !loopback(address) || len(id) != 1 || id[0] < 'a' || id[0] > 'z' {
 		return nil, errors.New("lab needs a-z and IPv4 loopback")
 	}
+	return bind(dir, id, address)
+}
+func bind(dir, id, address string) (*Mesh, error) {
 	key, err := testIdentity(dir, id)
 	if err != nil {
 		return nil, err
@@ -122,7 +127,24 @@ func Bind(dir, id, address string) (*Mesh, error) {
 	return &Mesh{ln: ln, id: id, cert: key, active: map[*wire]bool{}, incoming: make(chan net.Conn), stop: make(chan struct{})}, nil
 }
 func (m *Mesh) Endpoint() Endpoint { return Endpoint{m.ln.Addr().String(), m.cert.Certificate[0]} }
+func (m *Mesh) budget(local, remote time.Duration) time.Duration {
+	if m.field != nil {
+		return remote
+	}
+	return local
+}
+func (m *Mesh) endpointAllowed(id, address string) bool {
+	if m.field == nil {
+		return loopback(address)
+	}
+	ep, err := netip.ParseAddrPort(address)
+	ip, ok := m.field[id]
+	return ok && err == nil && ep.Addr() == ip && ep.Port() >= 1024
+}
 func (m *Mesh) configure(peers map[string]Endpoint) error {
+	if m.field != nil && len(peers) != len(m.field) {
+		return errors.New("field trial needs exactly its three pinned devices")
+	}
 	own, ok := peers[m.id]
 	if !ok || own.Address != m.Addr().String() || !bytes.Equal(own.Certificate, m.cert.Certificate[0]) {
 		return errors.New("local endpoint changed")
@@ -130,7 +152,7 @@ func (m *Mesh) configure(peers map[string]Endpoint) error {
 	roots := x509.NewCertPool()
 	m.byAddr = map[string]string{}
 	for id, peer := range peers {
-		if !loopback(peer.Address) || m.byAddr[peer.Address] != "" {
+		if !m.endpointAllowed(id, peer.Address) || m.byAddr[peer.Address] != "" {
 			return errors.New("invalid or repeated voter address")
 		}
 		crt, err := x509.ParseCertificate(peer.Certificate)
@@ -202,7 +224,11 @@ func (m *Mesh) dial(id string, kind byte, timeout time.Duration) (net.Conn, erro
 	if timeout <= 0 {
 		timeout = controlTimeout
 	}
-	c, err := net.DialTimeout("tcp4", peer.Address, timeout)
+	dialer := net.Dialer{Timeout: timeout}
+	if m.field != nil {
+		dialer.LocalAddr = net.TCPAddrFromAddrPort(netip.AddrPortFrom(m.field[m.id], 0))
+	}
+	c, err := dialer.Dial("tcp4", peer.Address)
 	if err != nil {
 		return nil, err
 	}
@@ -236,6 +262,19 @@ func (m *Mesh) serve(handle func(string, wireCall) reply) {
 		if err != nil {
 			return
 		}
+		if m.field != nil {
+			source, err := netip.ParseAddrPort(c.RemoteAddr().String())
+			trusted := false
+			for id, ip := range m.field {
+				if id != m.id && ip == source.Addr() {
+					trusted = true
+				}
+			}
+			if err != nil || !trusted {
+				_ = c.Close()
+				continue
+			}
+		}
 		w, err := m.track(c)
 		if err != nil {
 			continue
@@ -245,7 +284,7 @@ func (m *Mesh) serve(handle func(string, wireCall) reply) {
 }
 func (m *Mesh) receive(w *wire, handle func(string, wireCall) reply) {
 	s := tls.Server(w, m.server)
-	s.SetDeadline(time.Now().Add(controlTimeout))
+	s.SetDeadline(time.Now().Add(m.budget(controlTimeout, 10*time.Second)))
 	defer func() {
 		if s != nil {
 			s.Close()
@@ -257,6 +296,9 @@ func (m *Mesh) receive(w *wire, handle func(string, wireCall) reply) {
 	}
 	cert := s.ConnectionState().PeerCertificates[0]
 	actor := cert.Subject.CommonName
+	if m.field != nil && !m.endpointAllowed(actor, s.RemoteAddr().String()) {
+		return
+	}
 	if !bytes.Equal(m.peers[actor].Certificate, cert.Raw) {
 		return
 	}

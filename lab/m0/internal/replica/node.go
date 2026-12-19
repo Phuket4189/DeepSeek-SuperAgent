@@ -85,10 +85,10 @@ func Start(dir string, m *Mesh, c Topology) (*Node, error) {
 	conf := raft.DefaultConfig()
 	conf.LocalID = raft.ServerID(m.id)
 	conf.Logger = logger
-	conf.HeartbeatTimeout = 360 * time.Millisecond
-	conf.ElectionTimeout = 420 * time.Millisecond
-	conf.LeaderLeaseTimeout = 190 * time.Millisecond
-	conf.CommitTimeout = 14 * time.Millisecond
+	conf.HeartbeatTimeout = m.budget(360*time.Millisecond, 2800*time.Millisecond)
+	conf.ElectionTimeout = m.budget(420*time.Millisecond, 3200*time.Millisecond)
+	conf.LeaderLeaseTimeout = m.budget(190*time.Millisecond, 1700*time.Millisecond)
+	conf.CommitTimeout = m.budget(14*time.Millisecond, 55*time.Millisecond)
 	conf.TrailingLogs = 8
 	snapshots, e := raft.NewFileSnapshotStoreWithLogger(dir, 2, logger)
 	if e != nil {
@@ -98,7 +98,7 @@ func Start(dir string, m *Mesh, c Topology) (*Node, error) {
 	if e != nil {
 		return nil, e
 	}
-	transport := raft.NewNetworkTransportWithLogger(m, 3, 600*time.Millisecond, logger)
+	transport := raft.NewNetworkTransportWithLogger(m, 3, m.budget(600*time.Millisecond, 5*time.Second), logger)
 	defer func() {
 		if e != nil {
 			_ = transport.Close()
@@ -139,7 +139,7 @@ func (n *Node) Snapshot() error { return n.raft.Snapshot().Error() }
 // Confirm asks for a committed read fence. Two disconnected followers may
 // agree with each other and still be behind a recently crashed leader.
 func (n *Node) Confirm() (Status, error) {
-	if err := n.raft.Barrier(time.Second).Error(); err != nil {
+	if err := n.raft.Barrier(n.mesh.budget(time.Second, 5*time.Second)).Error(); err != nil {
 		return Status{}, err
 	}
 	return n.View(), nil
@@ -154,7 +154,7 @@ func (n *Node) apply(c coord.Command) coord.Result {
 		return coord.Result{Code: "NO_LEADER"}
 	}
 	buf, _ := json.Marshal(c)
-	future := n.raft.Apply(buf, 500*time.Millisecond)
+	future := n.raft.Apply(buf, n.mesh.budget(500*time.Millisecond, 4*time.Second))
 	if err := future.Error(); err != nil {
 		// Losing a response never establishes that a side effect did not happen.
 		return coord.Result{Code: "UNCONFIRMED"}
@@ -182,7 +182,7 @@ func (n *Node) Commit(c coord.Command) coord.Result {
 	if string(id) == n.mesh.id {
 		return n.handle(n.mesh.id, q).Result
 	}
-	r, e := n.mesh.rpc(string(id), q, controlTimeout)
+	r, e := n.mesh.rpc(string(id), q, n.mesh.budget(controlTimeout, 8*time.Second))
 	if e != nil {
 		return coord.Result{Code: "UNCONFIRMED"}
 	}
@@ -204,7 +204,7 @@ func (n *Node) ready(h Head) (eligible []string, holderSeen bool) {
 			continue
 		}
 		go func(id string) {
-			response, e := n.mesh.rpc(id, wireCall{Op: "head"}, 160*time.Millisecond)
+			response, e := n.mesh.rpc(id, wireCall{Op: "head"}, n.mesh.budget(160*time.Millisecond, 3*time.Second))
 			results <- probe{id, response.Head, e == nil}
 		}(v.ID)
 	}
@@ -228,7 +228,7 @@ func (n *Node) ready(h Head) (eligible []string, holderSeen bool) {
 // list is never used to force a Raft election. No clock data is replicated.
 func (n *Node) watch() {
 	defer close(n.done)
-	ticker := time.NewTicker(120 * time.Millisecond)
+	ticker := time.NewTicker(n.mesh.budget(120*time.Millisecond, 650*time.Millisecond))
 	defer ticker.Stop()
 	var last string
 	var rounds int
@@ -246,7 +246,7 @@ func (n *Node) watch() {
 		}
 		current := n.raft.CurrentTerm()
 		if term != current {
-			if err := n.raft.Barrier(time.Second).Error(); err != nil {
+			if err := n.raft.Barrier(n.mesh.budget(time.Second, 5*time.Second)).Error(); err != nil {
 				continue
 			}
 			term = current

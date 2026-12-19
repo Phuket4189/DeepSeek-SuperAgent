@@ -2,6 +2,10 @@
 test-identity
 roster.json
 snapshots/
-m0peer
+/m0peer
+/cmd/m0peer/m0peer
+/m0field
+field.private.json
+field-results.json
 report.json
 series.json
