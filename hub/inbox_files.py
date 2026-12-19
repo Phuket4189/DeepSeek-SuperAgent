@@ -7,6 +7,7 @@ import re
 import time
 
 import attention
+from requests_local import INTENTS
 from routing import LABELS, SECRET
 from validation import check, string
 
@@ -70,7 +71,7 @@ def number(n):
 
 
 def payload(data):
-    allowed = {"name", "size", "sha256", "error", "rows", "fields", "metrics"}
+    allowed = {"name", "size", "sha256", "error", "rows", "fields", "metrics", "intent"}
     check(not set(data).difference(allowed), "仅允许提交统计数据")
     name = string(data.get("name"), 120)
     check(
@@ -86,6 +87,19 @@ def payload(data):
     check(err in ("", "invalid_text", "invalid_table", "sensitive"), "不支持的文件状态")
     output = {"name": name, "size": data["size"], "sha256": sha, "error": err}
     if err:
+        return output
+    if "intent" in data:
+        check(
+            name.lower().endswith(".task.txt")
+            and isinstance(data["intent"], str)
+            and data["intent"] in INTENTS,
+            "无效收件类型",
+        )
+        check(
+            not set(data).intersection(("metrics", "rows", "fields")),
+            "请求中不允许夹带其他参数",
+        )
+        output["intent"] = data["intent"]
         return output
     for key in ("rows", "fields"):
         val = data.get(key)
@@ -144,8 +158,12 @@ def receive(store, node, raw):
     )
     check(recent["n"] < 10, "收件队列繁忙，稍后再试")
     category = "invalid_file" if info["error"] else "new_file"
+    if info.get("intent"):
+        category = "local_request"
     info.update(code=category, node=node)
-    reason = "文件需检查" if info["error"] else "已处理新文件"
+    reason = INTENTS.get(
+        info.get("intent"), "文件需检查" if info["error"] else "已处理新文件"
+    )
     tid = attention.open_case(
         store,
         src,
@@ -186,9 +204,7 @@ def render(facts):
                     table.append(
                         f"| {label} | {m['count']} | {m['sum']:.10g} | {m['sum'] / m['count']:.10g} | {m['min']:.10g} | {m['max']:.10g} |"
                     )
-                b.extend(
-                    ["\n".join(table), "仅展示前 24 个纯数值列。非通用列名用序号表示。"]
-                )
+                b.extend(["\n".join(table), "仅展示前 24 个匹配通用字段名的纯数值列。"])
             else:
                 b.append("未发现可自动求和的纯数值列。")
         else:

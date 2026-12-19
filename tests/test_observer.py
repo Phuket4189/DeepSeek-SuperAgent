@@ -219,3 +219,71 @@ class AutonomousTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(attention.summary(self.s)["pending"], 0)
         self.assertEqual(self.watch.budget_left(), 2)
         self.model.complete.assert_not_called()
+
+    async def test_unmatched_requests_cannot_dispatch_ops_or_read_directories(self):
+        for node in ("mac", "windows", "linux"):
+            self.s.hello(
+                node,
+                dict(
+                    os={"mac": "darwin", "windows": "windows", "linux": "linux"}[node],
+                    cores=4,
+                    protocol=1,
+                    workflow=1,
+                    tools=["selftest"],
+                ),
+                node,
+            )
+        folder = probes.Target("inbox-mac", "Mac 收件", "folder", node="mac")
+        obs = Observer(self.hub, [folder], True, 6)
+        raw = dict(
+            name="demo.task.txt", size=20, sha256="a" * 64, intent="unrecognized"
+        )
+        for req in (
+            dict(raw, intent="restart"),
+            dict(raw, intent="status", url="http://outside.invalid"),
+            dict(raw, intent="selftest", name="payload.csv"),
+            dict(raw, text="bad"),
+            dict(raw, intent="copy"),
+        ):
+            with self.assertRaises(UserError):
+                await self.hub.dispatch("mac", "mac", "file_observed", req)
+        ticket = await self.hub.dispatch("mac", "mac", "file_observed", raw)
+        with self.s.db:
+            j = attention.claim(self.s, 101)
+        await obs.prepare(j)
+        t = self.s.task(ticket["id"])
+        self.assertEqual((t["status"], t["jobs"]), ("attention", []))
+        self.assertIn("未执行", t["output"])
+        self.model.complete.assert_not_called()
+
+    async def test_stop_withdraws_outstanding_checks(self):
+        import requests_local
+
+        for node, platform in [("mac", "darwin"), ("windows", "windows")]:
+            self.s.hello(
+                node,
+                dict(os=platform, protocol=1, workflow=1, tools=["selftest"]),
+                node,
+            )
+        Observer(
+            self.hub, [probes.Target("inbox-mac", "Mac 收件", "folder", node="mac")]
+        )
+        req = dict(name="fixture.task.txt", size=8, sha256="a" * 64, intent="selftest")
+        tid = (await self.hub.dispatch("mac", "mac", "file_observed", req))["id"]
+        with self.s.db:
+            attention.claim(self.s, 101)
+            requests_local.start_checks(self.s, tid, 101)
+            job = self.s.poll("windows", {})["job"]
+        await self.hub.dispatch(
+            "mac", "mac", "decide", dict(id=tid, revision=1, decision="dismiss")
+        )
+        with self.assertRaises(UserError):
+            await self.hub.dispatch(
+                "windows",
+                "windows",
+                "finish",
+                dict(id=job["id"], lease=job["lease"], result="late"),
+            )
+        self.assertTrue(
+            all(j["status"] == "cancelled" for j in self.s.task(tid)["jobs"])
+        )

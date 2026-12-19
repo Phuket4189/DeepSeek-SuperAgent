@@ -19,6 +19,28 @@ var sensitiveName = regexp.MustCompile("(?i)password|secret|credential|密码|�
 var sensitiveContent = regexp.MustCompile("(?i)-----BEGIN [ A-Z0-9]*PRIVATE KEY-----|sk-[a-zA-Z0-9_-]{16,}|gh[pours]_[a-z0-9_]{18,}|github_pat_[a-z0-9_]{18,}|Bearer\\s+\\S{10,}|(?:password|token|api[_ -]?key|密钥|密码|口令)\\s*[:=：是为,\\t]")
 var measureName = regexp.MustCompile("^(数量|金额|销售额|价格|销售量|单价|合计|时长|收入|支出|成本|分数|订单数|amount|total|price|quantity|count|duration|value|qty|score|cost)$")
 
+var requestLine = regexp.MustCompile("(?i)^(?:请)?(?:帮我)?(?:做|做一次|进行|执行|生成|运行|准备|整理|检查|核对|复查|查看|比较|对比)?(三端工具自测|三端自测|终端工具自测|服务器状态复查|服务器运行状态|服务器状态|终端资源对照|三台电脑的资源|三端资源|selftest|serverstatus|capacity)(?:并(?:准备|生成|整理)(?:一份)?报告)?[！!。.]?$")
+
+func inboxIntent(text string) string {
+	normalized := strings.ToLower(strings.Join(strings.Fields(text), ""))
+	if len(normalized) > 280 {
+		return "unrecognized"
+	}
+	matched := requestLine.FindStringSubmatch(normalized)
+	if len(matched) != 2 {
+		return "unrecognized"
+	}
+	switch matched[1] {
+	case "三端工具自测", "三端自测", "终端工具自测", "selftest":
+		return "selftest"
+	case "服务器状态复查", "服务器运行状态", "服务器状态", "serverstatus":
+		return "status"
+	case "终端资源对照", "三台电脑的资源", "三端资源", "capacity":
+		return "capacity"
+	}
+	return "unrecognized"
+}
+
 type stamp struct {
 	size, modified int64
 	notified       bool
@@ -46,6 +68,10 @@ func summarizeFile(name string, bytes []byte) Object {
 		return summary
 	}
 	data := strings.TrimPrefix(raw, "\ufeff")
+	if strings.HasSuffix(strings.ToLower(name), ".task.txt") {
+		summary["intent"] = inboxIntent(data)
+		return summary
+	}
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".csv", ".tsv":
 		r := csv.NewReader(strings.NewReader(data))

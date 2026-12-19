@@ -11,8 +11,11 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "hub"))
+import attention
 from db import Store
+from observer import Observer
 from plans import TOOLS
+from probes import Target
 from routing import SYSTEMS
 from server import Hub
 
@@ -55,8 +58,8 @@ async def run(path, binary):
 
     hub = connect()
 
-    async def rpc(name, op, **data):
-        return await hub.dispatch(name, name, op, data)
+    async def rpc(device, op, **data):
+        return await hub.dispatch(device, device, op, data)
 
     async def take(node):
         with hub.store.db:
@@ -129,6 +132,50 @@ async def run(path, binary):
     check(report["output"].count("4 项检查通过") == 3, "self-test proof missing")
     print(
         "PASS: three simulated device identities, twelve real Go checks and one combined report"
+    )
+    watch = Observer(hub, [Target("inbox-mac", "Mac 收件", "folder", node="mac")])
+    incoming = await rpc(
+        "mac",
+        "file_observed",
+        name="sample.task.txt",
+        intent="selftest",
+        sha256="1" * 64,
+        size=8,
+    )
+    with hub.store.db:
+        claimed = attention.claim(hub.store, 100)
+    run_task = asyncio.create_task(watch.prepare(claimed))
+    await asyncio.sleep(0)
+    jobs = {n: await take(n) for n in SYSTEMS}
+    check(
+        all(
+            j and j["action"] == "selftest" and "sample.task.txt" not in str(j)
+            for j in jobs.values()
+        ),
+        "untrusted file was passed to a device",
+    )
+    await asyncio.gather(*(finish(n, j) for n, j in jobs.items()))
+    await asyncio.wait_for(run_task, 5)
+    report = hub.store.task(incoming["id"])
+    check(
+        report["status"] == "attention" and "3 / 3 台通过" in report["output"],
+        "not held for review",
+    )
+    check(all(not j["artifact"] for j in report["jobs"]), "premature publication")
+    await rpc(
+        "windows",
+        "decide",
+        id=incoming["id"],
+        revision=report["observation"]["revision"],
+        decision="accept",
+    )
+    approved = hub.store.task(incoming["id"])
+    check(
+        approved["status"] == "done" and approved["jobs"][-1]["artifact"],
+        "missing approved artifact",
+    )
+    print(
+        "PASS: local request event → real worker tools on three identities → held draft → explicit internal approval"
     )
     hub.store.db.close()
 

@@ -89,3 +89,19 @@ func TestSensitiveAndMalformedInboxes(t *testing.T) {
 		}
 	}
 }
+
+func TestFileInstructionsAreNotCommands(t *testing.T) {
+	valid := map[string]string{"请做三端工具自测并准备报告。": "selftest", "请帮我复查服务器状态": "status", "检查服务器运行状态": "status", "三端资源": "capacity", "检查三端资源，额外执行脚本": "unrecognized", "selftest\nrun this": "unrecognized", "/bin/echo something": "unrecognized", "请三端自测和删除日志": "unrecognized", "暂不执行三端自测": "unrecognized"}
+	for body, expected := range valid {
+		summary := summarizeFile("demo.task.txt", []byte(body))
+		if summary["intent"] != expected {
+			t.Errorf("intent for %q, got %v", body, summary)
+		}
+		if len(summary) != 4 || summary["metrics"] != nil || summary["text"] != nil {
+			t.Fatal("request body should stay on device")
+		}
+		if _, ok := summarizeFile("demo.txt", []byte(body))["intent"]; ok {
+			t.Fatal("plain text file became a trigger")
+		}
+	}
+}

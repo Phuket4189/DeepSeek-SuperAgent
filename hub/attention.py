@@ -29,6 +29,7 @@ CODES = {
     "schema": "响应字段结构变化",
     "shape_unavailable": "响应结构无法安全归纳",
     "syntax": "入口文件存在语法错误",
+    "local_request": "收到本地任务请求",
     "new_file": "收件目录出现新文件",
     "invalid_file": "文件需要人工检查",
     "unavailable": "收件目录不可用",
@@ -301,7 +302,17 @@ def mode(s, data):
     return {"mode": value, "source": name}
 
 
+def withdraw(s, tid):
+    s.db.execute(
+        """UPDATE jobs SET status='cancelled',lease='',deadline=0
+            WHERE task=? AND status IN ('assigned','waiting','blocked','running')""",
+        (tid,),
+    )
+
+
 def _set(s, tid, state, now, output):
+    if state != "preparing":
+        withdraw(s, tid)
     s.db.execute(
         "UPDATE observations SET state=?,revision=revision+1,claimed=0 WHERE task=?",
         (state, tid),
@@ -330,6 +341,10 @@ def review(s, node, data):
             "已在准备或已达到本次处理上限",
         )
         check(
+            case["kind"] != "folder" or case["state"] == "noticed",
+            "收件文件仅在内容变动时重新处理",
+        )
+        check(
             case["enabled"]
             and s.one("SELECT mode FROM sensors WHERE id=?", case["sensor"])["mode"]
             != "off",
@@ -343,6 +358,8 @@ def review(s, node, data):
     if accepted:
         check(case["state"] == "attention", "请等待草稿准备完成")
     final = "accepted" if accepted else "dismissed"
+    if not accepted:
+        withdraw(s, tid)
     s.db.execute(
         """UPDATE observations SET state=?,revision=revision+1,reviewed_by=?,reviewed_at=?,claimed=0
           WHERE task=?""",

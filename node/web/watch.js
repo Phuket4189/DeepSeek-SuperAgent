@@ -109,6 +109,14 @@ function sourceRow(s) {
   const facts = [];
   if (reading.status) facts.push("HTTP " + reading.status);
   if (reading.ms !== undefined) facts.push(reading.ms + " ms");
+  if (reading.baseline_samples !== undefined)
+    facts.push(
+      reading.baseline_samples >= 3
+        ? "基线 " + reading.stable_fields + " 个字段"
+        : "学习 " + reading.baseline_samples + "/3",
+    );
+  if (reading.missing !== undefined)
+    facts.push("缺失 " + reading.missing + " · 类型变化 " + reading.changed);
   if (reading.total !== undefined) facts.push("近 2 分钟 " + reading.total + " 条");
   if (reading.free_gb !== undefined) facts.push("可用 " + reading.free_gb + " GiB");
   if (reading.load !== undefined) facts.push("CPU " + reading.load + "%");
@@ -145,7 +153,7 @@ function renderSources(data) {
     .join("");
   const path = state.self === "windows" ? "%USERPROFILE%\\.superagent\\inbox" : "~/.superagent/inbox";
   return `<div class="watch-guide"><b>感知边界</b><p>自动准备会先做只读核查。仅观察会记录事项，等你点“开始核查”。暂停后不再接收该来源的新事件。</p>
-      <p>本机收件目录 <code>${h(path)}</code></p><p>只处理 192 KiB 以内的 UTF-8 表格和文本，不递归。会同步文件名、摘要、常用数值列统计，不上传文件正文。</p>
+      <p>本机收件目录 <code>${h(path)}</code></p><p>只处理 192 KiB 以内的 UTF-8 表格和文本，不递归。会同步文件名、摘要、常用数值列统计，不上传文件正文。</p><p>请求文件以 <code>.task.txt</code> 结尾，整行写“三端工具自测”“服务器状态”或“三端资源”。只匹配内置任务，其他文本不会作为命令执行。</p>
       <p>异常研判模型额度 · 最近 24 小时还可请求 ${data.available ?? 0} / ${data.daily_limit ?? 0} 次。常规检查不调用模型。</p></div>
       ${groups || "<p>尚未登记感知源。</p>"}
       ${releases ? '<section class="sensor-group"><h3>版本复查</h3>' + releases + "</section>" : ""}`;
@@ -231,7 +239,7 @@ function watchTask(t) {
   const running = a.state === "preparing";
   const approve = a.state === "attention" ? decide("accept", "采纳到成果库", "primary") : "";
   const retry =
-    a.enabled && a.attempts < 3 && !running
+    a.enabled && (a.kind !== "folder" || a.state === "noticed") && a.attempts < 3 && !running
       ? decide("prepare", a.state === "noticed" ? "开始核查" : "重新核查", "neutral")
       : "";
   const explanation =

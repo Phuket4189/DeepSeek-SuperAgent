@@ -25,7 +25,7 @@ MAX_ATTEMPTS = 3
 MAX_FILE = 192 * 1024
 MAX_RESULT = 28000
 MAX_MEM = 40
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 
 
 def utc():
@@ -396,7 +396,10 @@ class Store:
         for job in self.rows(
             """SELECT j.*,s.tool,s.target AS target_node,s.pos FROM jobs j
             JOIN tasks t ON t.id=j.task LEFT JOIN workflow_steps s ON s.job=j.id
-            WHERE j.status='waiting' AND t.status IN ('running','waiting') ORDER BY j.task,j.id"""
+            WHERE j.status='waiting' AND (t.status IN ('running','waiting') OR
+            (t.action='watch' AND t.status='preparing' AND s.tool='selftest' AND
+             EXISTS(SELECT 1 FROM observations o WHERE o.task=j.task AND o.state='preparing' AND o.claimed>0)))
+             ORDER BY (t.action='watch'),j.task,j.id"""
         ):
             t = self.one(
                 "SELECT id,thread,source,action,prefer,target FROM tasks WHERE id=?",
@@ -461,7 +464,7 @@ class Store:
             busy.add(name)
             self.event(job["task"], "assigned", name, reason)
             self.db.execute(
-                "UPDATE tasks SET status='running',updated=? WHERE id=?",
+                "UPDATE tasks SET status=CASE WHEN action='watch' THEN 'preparing' ELSE 'running' END,updated=? WHERE id=?",
                 (now, job["task"]),
             )
 
@@ -490,7 +493,7 @@ class Store:
             "UPDATE jobs SET status='running',started=?,deadline=? WHERE id=?",
             (utc(), utc() + LEASE, j["id"]),
         )
-        if j["action"] == "workflow":
+        if j["action"] in ("workflow", "watch"):
             workflows.prepare(self, j)
         self.event(j["task"], "running", node, "终端已领取 · " + ACTIONS[j["action"]])
         if j["required"] == "merge":
@@ -555,7 +558,7 @@ class Store:
                 "action"
             ]
             value = string(d.get("result"), MAX_RESULT)
-            if action == "workflow":
+            if action in ("workflow", "watch"):
                 workflows.accept(self, j, value, d)
                 return {"accepted": True}
             digest = artifact = ""
@@ -573,6 +576,8 @@ class Store:
     def aggregate(self, tid):
         jobs = self.rows("SELECT * FROM jobs WHERE task=? ORDER BY id", tid)
         action = self.one("SELECT action FROM tasks WHERE id=?", tid)["action"]
+        if action == "watch":
+            return  # The observer, not an individual worker, publishes the review draft.
         if action == "workflow":
             return workflows.advance(self, tid)
         if action == "report":

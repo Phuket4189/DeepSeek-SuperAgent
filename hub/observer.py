@@ -9,6 +9,7 @@ import attention
 import diagnostics
 import inbox_files
 import probes
+import requests_local
 import shape
 import usage
 from model import ModelError
@@ -178,6 +179,10 @@ class Observer:
         initial = json.loads(item["initial"])
         facts = {"initial": initial, "kind": item["kind"], "at": int(time.time())}
         if item["kind"] == "folder":
+            if not target or not self.allowed(target):
+                return "来源已停用，未执行任何任务。", facts, "local"
+            if initial.get("intent"):
+                return await requests_local.run(self, item, facts), facts, "local"
             return inbox_files.render(facts), facts, "local"
         if target is None:
             return (
