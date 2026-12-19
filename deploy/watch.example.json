@@ -1,0 +1,96 @@
+{
+  "model_advice": false,
+  "daily_model_limit": 6,
+  "targets": [
+    {
+      "id": "api",
+      "kind": "http",
+      "label": "示例业务接口",
+      "port": 8080,
+      "path": "/health",
+      "field": "status",
+      "expected": "ok",
+      "interval": 30,
+      "failures": 2,
+      "recoveries": 2,
+      "group": "web",
+      "mode": "observe"
+    },
+    {
+      "id": "service",
+      "kind": "service",
+      "label": "示例应用进程",
+      "unit": "example.service",
+      "group": "web",
+      "mode": "observe"
+    },
+    {
+      "id": "journal",
+      "kind": "journal",
+      "label": "示例错误计数",
+      "unit": "example.service",
+      "group": "web",
+      "mode": "off"
+    },
+    {
+      "id": "version",
+      "kind": "python",
+      "label": "示例代码变化",
+      "path": "/opt/example/main.py",
+      "group": "web",
+      "mode": "off"
+    },
+    {
+      "id": "disk",
+      "kind": "disk",
+      "label": "服务器磁盘",
+      "free_min": 3,
+      "interval": 60
+    },
+    {
+      "id": "resources-mac",
+      "label": "mac 资源",
+      "node": "mac",
+      "kind": "terminal",
+      "cpu_max": 95,
+      "free_min": 3,
+      "failures": 5
+    },
+    {
+      "id": "resources-linux",
+      "label": "linux 资源",
+      "node": "linux",
+      "kind": "terminal",
+      "cpu_max": 95,
+      "free_min": 3,
+      "failures": 5
+    },
+    {
+      "id": "resources-windows",
+      "label": "windows 资源",
+      "node": "windows",
+      "kind": "terminal",
+      "cpu_max": 95,
+      "free_min": 3,
+      "failures": 5
+    },
+    {
+      "id": "inbox-mac",
+      "label": "mac 收件",
+      "node": "mac",
+      "kind": "folder"
+    },
+    {
+      "id": "inbox-linux",
+      "label": "linux 收件",
+      "node": "linux",
+      "kind": "folder"
+    },
+    {
+      "id": "inbox-windows",
+      "label": "windows 收件",
+      "node": "windows",
+      "kind": "folder"
+    }
+  ]
+}

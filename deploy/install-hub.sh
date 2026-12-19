@@ -50,11 +50,15 @@ if [ "$action" != --update ]; then
     mv -f "$dest.next" "$dest"
     [ "$action" != --keys ] || exit 0
 fi
-chown root:root /etc/superagent /etc/superagent/hub.env /etc/superagent/model.key
+if [ ! -f /etc/superagent/watch.json ]; then
+    printf '%s\n' '{"model_advice":false,"targets":[]}' > /etc/superagent/watch.json
+fi
+/usr/bin/python3 -I -m json.tool /etc/superagent/watch.json >/dev/null
+chown root:root /etc/superagent /etc/superagent/hub.env /etc/superagent/model.key /etc/superagent/watch.json
 chmod 700 /etc/superagent
-chmod 600 /etc/superagent/hub.env /etc/superagent/model.key
+chmod 600 /etc/superagent/hub.env /etc/superagent/model.key /etc/superagent/watch.json
 install -m 644 -o root -g root hub/*.py /opt/superagent/
-install -m 644 -o root -g root deploy/superagent-hub.service /etc/systemd/system/
+install -m 644 -o root -g root deploy/superagent-hub.service deploy/superagent-signals@.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable superagent-hub.service
 systemctl restart superagent-hub.service

@@ -10,6 +10,7 @@ Group=sa-link
 WorkingDirectory=/opt/superagent
 ExecStart=/usr/bin/python3 -B -u /opt/superagent/server.py
 LoadCredential=model.key:/etc/superagent/model.key
+LoadCredential=watch.json:/etc/superagent/watch.json
 EnvironmentFile=/etc/superagent/hub.env
 RuntimeDirectory=superagent
 RuntimeDirectoryMode=0750
