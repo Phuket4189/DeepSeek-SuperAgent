@@ -1,0 +1,149 @@
+syntax = "proto3";
+package phuket.personal.v1;
+option go_package = "github.com/Phuket4189/DeepSeek-SuperAgent/phuket/mesh/internal/wire";
+
+// Fixed, user-chosen coordinator only. The peer identity is derived from mTLS.
+// An exchange combines a heartbeat, at most one retriable operation and one
+// authorized view update. No raw snapshot is included in a view or an offer.
+service Fleet {
+  rpc Exchange (Request) returns (Response);
+}
+
+message Audience {
+  string device = 1;
+  string grant = 2;
+}
+
+message Capability {
+  string os = 1;
+  string arch = 2;
+  repeated string tools = 3;
+  uint64 available_mib = 4;
+  uint32 cpu_percent = 5;
+  uint32 cores = 6;
+  bool sampled = 7;
+  repeated string installed = 8;
+}
+
+message Member {
+  Audience audience = 1;
+  string label = 2;
+  Capability capability = 3;
+  int64 seen_ms = 4;
+  bool online = 5;
+  bool busy = 6;
+  bool core = 7;
+}
+
+message Input {
+  string goal = 1;
+  string filename = 2;
+  string tool = 3;   // analyze or hash
+  string target_os = 4;
+  bytes body = 5;
+  string sha256 = 6;
+  bool prefer_other = 7;
+}
+
+message Submit {
+  string task = 1;
+  Input input = 2;
+  repeated Audience audience = 3;
+  bool paused = 4;
+}
+message Control {
+  string task = 1;
+  uint64 expected_revision = 2;
+  string action = 3; // pause, resume or cancel by the submitting device
+}
+
+message Attempt {
+  string task = 1;
+  string attempt = 2;
+  string executor = 3;
+  string grant = 4;
+  uint64 core_epoch = 5;
+}
+message Finish {
+  Attempt assignment = 1;
+  string input_sha256 = 2;
+  string report = 3;
+  string digest = 4;
+  string failure = 5;
+  uint64 elapsed_ms = 6;
+}
+
+message Request {
+  uint32 major = 1;
+  string workspace = 2;
+  string core = 3;
+  string grant = 4;
+  Capability capability = 5;
+  uint64 after = 6;
+  string command = 7;
+  oneof operation {
+    Submit submit = 10;
+    Control control = 11;
+    Attempt accept = 12;
+    Finish finish = 13;
+  }
+}
+
+message Candidate {
+  string device = 1;
+  string label = 2;
+  bool eligible = 3;
+  int32 score = 4;
+  string reason = 5;
+}
+message History {
+  int64 at_ms = 1;
+  uint64 revision = 2;
+  string state = 3;
+  string note = 4;
+}
+
+// Only visible to the original audience while their enrollment is current.
+message View {
+  string task = 1;
+  string origin = 2;
+  string goal = 3;
+  string filename = 4;
+  string tool = 5;
+  string target_os = 6;
+  string input_sha256 = 7;
+  uint64 size = 8;
+  uint64 revision = 9;
+  string state = 10;
+  repeated Candidate candidates = 11;
+  repeated History history = 12;
+  string executor = 13;
+  string attempt = 14;
+  int64 lease_until_ms = 15;
+  string report = 16;
+  string digest = 17;
+  uint64 elapsed_ms = 18;
+  int64 created_ms = 19;
+  int64 updated_ms = 20;
+  bool prefer_other = 21;
+}
+message Work {
+  Attempt assignment = 1;
+  string tool = 2;
+  int64 lease_until_ms = 3;
+  // Sent only after durable acceptance of this attempt, never with an offer.
+  Input input = 4;
+}
+message Response {
+  uint32 major = 1;
+  string workspace = 2;
+  string core = 3;
+  string grant = 4;
+  int64 now_ms = 5;
+  repeated Member members = 6;
+  string acknowledged = 7;
+  string rejection = 8;
+  uint64 cursor = 9;
+  View view = 10;
+  Work work = 11;
+}
