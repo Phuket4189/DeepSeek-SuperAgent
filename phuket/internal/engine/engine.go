@@ -295,7 +295,7 @@ func (e *Engine) Step(ctx context.Context) error {
 	case "statistics":
 		step.Summary = "本机计算，保留统计依据"
 	case "compose":
-		step.Summary = "草稿已生成，尚未保存文件"
+		step.Summary = "已生成 Markdown 草稿"
 	case "verify":
 		step.Summary = "已校验输入与草稿完整性"
 		if job.Model {

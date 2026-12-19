@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Phuket Agent · 本机工作台</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <div id="gate">
+    <img src="/mark.svg" alt="" width="56" height="56">
+    <h1>Phuket Agent</h1>
+    <p id="gateMessage">正在连接本机核心…</p>
+    <div id="unlock" hidden>
+      <p>从启动器重新打开工作台，或在本机运行 <code>phuket open</code>。一次性入口在一分钟内有效。</p>
+    </div>
+  </div>
+  <div id="shell" hidden>
+    <button id="shade" aria-label="收起侧栏" hidden></button>
+    <aside id="side">
+      <div class="brand"><img src="/mark.svg" width="32" height="32" alt="">Phuket Agent <small>M1</small></div>
+      <button id="new" class="primary"><span data-icon="plus"></span>新建任务<kbd id="shortcut">⌘ K</kbd></button>
+      <div class="sidebar-filters">
+        <button data-scope="all" aria-pressed="true"><span data-icon="stack"></span>最近任务<b id="total">0</b></button>
+        <button data-scope="review" aria-pressed="false"><span data-icon="review"></span>等我审阅<b id="pending">0</b></button>
+        <button data-scope="done" aria-pressed="false"><span data-icon="folder"></span>本机成果<b id="finished">0</b></button>
+      </div>
+      <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="搜索最近的任务" aria-label="搜索最近的任务"></label>
+      <div class="row history-heading"><span>任务记录</span><span id="matches"></span></div>
+      <div id="history" aria-label="最近任务"></div>
+      <div class="side-bottom"><span class="device-icon" data-icon="desktop"></span><div><b>本机核心</b><small id="device"></small></div><span class="dot" aria-hidden="true"></span></div>
+    </aside>
+    <main id="main">
+      <div class="bar">
+        <button id="toggle" class="icon mobile" aria-label="显示任务列表"><span data-icon="menu"></span></button>
+        <button id="home" class="text">工作台</button><span class="slash">/</span><span id="crumb">新建任务</span>
+        <span id="network" class="status">已连接</span>
+        <button id="about" class="icon" aria-label="隐私与运行信息" title="隐私与运行信息"><span data-icon="info"></span></button>
+      </div>
+      <section id="editor" class="editor">
+        <header class="intro">
+          <div>
+            <div class="kicker"><span data-icon="spark"></span>个人工作空间</div>
+            <h1>今天要处理什么？</h1>
+            <p>在本机完成工作，先看草稿，再决定是否保存。</p>
+          </div>
+          <svg class="sketch" viewBox="0 0 185 115" fill="none" aria-hidden="true">
+            <path d="m5 93 77 18 91-33-73-14Z" fill="var(--soft)"/>
+            <g stroke="var(--ink)" stroke-linejoin="round" stroke-width="1.4">
+              <path d="m28 85 40-64 78 19-39 65Z" fill="var(--soft)"/>
+              <path d="m42 76 36-68 73 19 5 12-36 58Z" fill="var(--paper)"/>
+              <path d="m151 27-5 11 10 1Z" fill="var(--lime)"/>
+              <path d="m82 22 24 6m-29 1 13 4M65 64l51 13" stroke-linecap="round"/>
+              <path d="m79 47 7 2-7 13-7-2ZM95 43l7 2-11 20-7-2Zm17-6 7 2-17 29-7-2Z" fill="var(--green)"/>
+              <circle cx="139" cy="72" r="21" fill="var(--lime)"/>
+              <path d="m128 72 7 7 14-15" stroke-width="3" stroke-linecap="round"/>
+              <path d="M34 32V16m-8 8h16m117 25 8-5m-10 11 16-2" stroke-linecap="round"/>
+            </g>
+          </svg>
+        </header>
+        <form id="composer">
+          <div class="modes" role="group" aria-label="任务类型">
+            <button type="button" data-mode="analyze" aria-pressed="true"><span data-icon="chart"></span>文件统计</button>
+            <button type="button" data-mode="hash" aria-pressed="false"><span data-icon="shield"></span>文件校验</button>
+            <button type="button" data-mode="compose" aria-pressed="false"><span data-icon="edit"></span>文字起草</button>
+          </div>
+          <textarea id="goal" rows="3" placeholder="例如，统计订单金额，生成一份可核对的报告" aria-label="任务目标" maxlength="3000"></textarea>
+          <div id="filearea">
+            <input hidden id="picker" type="file" accept=".txt,.csv,.tsv,.md,.log,.json">
+            <button type="button" id="drop" class="drop"><span data-icon="upload"></span><span><b>选择或拖入一个文件</b><small>CSV、TSV、TXT、Markdown、JSON、LOG · UTF-8 · 最大 192 KiB</small></span></button>
+            <div class="selected" id="selected" hidden>
+              <span data-icon="document"></span><div><b id="fileName"></b><small id="fileSize"></small></div>
+              <button id="clear" type="button" class="icon" aria-label="移除文件"><span data-icon="x"></span></button>
+            </div>
+          </div>
+          <div class="form-foot">
+            <label><input type="checkbox" id="model"> 模型解读</label>
+            <label><input type="checkbox" id="pause"> 创建后暂停</label>
+            <button type="submit" class="primary" id="start">开始处理<span data-icon="arrow"></span></button>
+          </div>
+        </form>
+        <div class="privacy"><span data-icon="lock"></span><span id="notice"></span></div>
+        <div class="examples">
+          <h2>用示例试一次</h2>
+          <div class="samples">
+            <button data-example="sales"><span class="sampleicon" data-icon="chart"></span><span><b>核对订单金额</b><small>3 条示例订单 · 统计与复核</small></span><span data-icon="arrow"></span></button>
+            <button data-example="proof"><span class="sampleicon" data-icon="shield"></span><span><b>检查交接文件</b><small>工作记录 · 计算 SHA-256</small></span><span data-icon="arrow"></span></button>
+          </div>
+        </div>
+      </section>
+      <section id="detail" hidden>
+        <div class="task-head">
+          <div class="row"><span id="badge"></span><small id="taskDate"></small></div>
+          <h1 id="taskTitle"></h1><div class="meta" id="taskMeta"></div>
+        </div>
+        <div class="panels">
+          <article>
+            <div class="tabs" role="group" aria-label="任务详情">
+              <button data-panel="draft" aria-pressed="true">成果草稿</button>
+              <button data-panel="raw" aria-pressed="false">原文</button>
+              <button data-panel="proof" aria-pressed="false">校验依据</button>
+              <button data-panel="events" aria-pressed="false">事件记录</button>
+            </div>
+            <div id="content"></div>
+          </article>
+          <div class="progress-panel">
+            <div class="row"><h2>执行进度</h2><small id="progressText"></small></div>
+            <progress id="progress" value="0" max="1"></progress>
+            <ol id="steps"></ol>
+            <div id="source"></div>
+          </div>
+        </div>
+        <div class="actions">
+          <div><b id="decision"></b><p class="muted" id="decisionNote"></p></div>
+          <div id="buttons"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <dialog id="dialog"><h2 id="dialogTitle"></h2><div id="dialogBody"></div><div class="dialog-actions"><button id="back">取消</button><button class="primary" id="ok">知道了</button></div></dialog>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
