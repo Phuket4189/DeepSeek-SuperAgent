@@ -26,6 +26,11 @@ CODES = {
     "stale_log": "日志采集无新快照",
     "device_offline": "设备离线",
     "waiting": "尚未采样",
+    "syntax": "入口文件存在语法错误",
+    "new_file": "收件目录出现新文件",
+    "invalid_file": "文件需要人工检查",
+    "unavailable": "收件目录不可用",
+    "monitoring": "监听中",
 }
 REVIEWABLE = ("noticed", "preparing", "attention")
 
@@ -48,7 +53,15 @@ def install(db):
          policy TEXT NOT NULL DEFAULT 'local');
        CREATE INDEX IF NOT EXISTS review_state ON observations(state,observed);
        CREATE INDEX IF NOT EXISTS review_source ON observations(sensor,observed);
+       CREATE TABLE IF NOT EXISTS observation_budget(task INTEGER NOT NULL REFERENCES tasks(id),
+             ts INTEGER NOT NULL, phase TEXT NOT NULL);
+       CREATE INDEX IF NOT EXISTS observed_budget_ts ON observation_budget(ts);
+       CREATE TABLE IF NOT EXISTS release_checks(id INTEGER PRIMARY KEY,source TEXT NOT NULL,observed INTEGER NOT NULL,
+             previous TEXT NOT NULL, current TEXT NOT NULL, status TEXT NOT NULL, checks INTEGER NOT NULL DEFAULT 0);
        UPDATE observations SET claimed=0 WHERE state='preparing';
+       UPDATE tasks SET status='attention',output='自动准备被多次中断。请人工检查运行环境。'
+          WHERE id IN (SELECT task FROM observations WHERE state='preparing' AND attempts>=3);
+       UPDATE observations SET state='attention',revision=revision+1 WHERE state='preparing' AND attempts>=3;
     """)
 
 
@@ -232,6 +245,13 @@ def inbox(s, history=False, before=None):
                    FROM sensors WHERE enabled=1 ORDER BY exercise,kind,id""")
     for item in found:
         facts = json.loads(item.pop("facts"))
+        if (
+            item["kind"] == "folder"
+            and item["mode"] != "off"
+            and time.time() - item["checked"] > 60
+        ):
+            facts = {"code": "device_offline", "ok": None}
+            item["state"] = "unknown"
         item["reading"] = facts
         item["detail"] = CODES.get(facts.get("code"), "尚未采样")
     compare = "NOT IN" if history else "IN"
@@ -245,6 +265,9 @@ def inbox(s, history=False, before=None):
     return dict(
         summary=summary(s),
         sources=found,
+        releases=s.rows(
+            "SELECT r.*,p.label FROM release_checks r JOIN sensors p ON r.source=p.id ORDER BY r.id DESC LIMIT 10"
+        ),
         more=len(cases) > 50,
         cases=[{**item, **header(s, item["id"])} for item in cases[:50]],
     )
@@ -256,6 +279,9 @@ def mode(s, data):
     check(type(value) is str and value in probes.STATES, "感知模式无效")
     item = s.one("SELECT * FROM sensors WHERE id=? AND enabled=1", name)
     check(item, "来源未配置")
+    check(
+        not (item["kind"] == "folder" and value == "observe"), "收件目录支持开启或暂停"
+    )
     check(
         item["revision"] == integer(data.get("revision")),
         "另一个终端已更改设置，请刷新",

@@ -1,5 +1,7 @@
 """Read-only, host-configured probes. No URL or command is accepted from an event."""
 
+import ast
+import hashlib
 import http.client
 import json
 import math
@@ -13,7 +15,7 @@ from pathlib import Path
 
 from routing import LABELS
 
-KINDS = {"http", "service", "disk", "terminal", "journal"}
+KINDS = {"http", "service", "disk", "terminal", "journal", "python", "folder"}
 STATES = {"auto", "observe", "off"}
 UNITS = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.@-]{0,94}\.service")
 ENUMS = {
@@ -60,6 +62,8 @@ class Target:
     min_errors: int = 1
     latency_ms: int = 0
     exercise: bool = False
+    group: str = ""
+    fixture: str = ""
 
     def __post_init__(self):
         if not re.fullmatch(r"[a-z][a-z0-9_-]{0,45}", self.id):
@@ -97,7 +101,29 @@ class Target:
                     raise ValueError(
                         "expected value must be numeric, boolean or an allowed status"
                     )
-        if self.kind == "terminal" and self.node not in LABELS:
+        if self.group and not re.fullmatch(r"[a-z0-9_-]{1,40}", self.group):
+            raise ValueError("invalid group")
+        if self.fixture and not (
+            self.exercise
+            and self.fixture == "receipt-v1"
+            and self.kind == "http"
+            and self.field == "total"
+            and self.expected == 46
+        ):
+            raise ValueError("exercise targets only")
+        if self.kind == "python":
+            path = Path(self.path)
+            if (
+                not path.is_absolute()
+                or len(path.parts) < 4
+                or path.parts[1] not in ("opt", "srv")
+                or ".." in path.parts
+                or path.suffix != ".py"
+            ):
+                raise ValueError(
+                    "expected a configured Python entry point under /opt or /srv"
+                )
+        if self.kind in ("terminal", "folder") and self.node not in LABELS:
             raise ValueError("invalid device")
         if self.kind in ("disk", "terminal"):
             if (
@@ -124,6 +150,10 @@ class Target:
             if self.latency_ms:
                 text += f" · ≤ {self.latency_ms} ms"
             return text
+        if self.kind == "python":
+            return "入口文件指纹与语法 · 版本变化时复查"
+        if self.kind == "folder":
+            return "专用收件目录 · 本地统计与校验"
         if self.kind == "service":
             return "服务运行中"
         if self.kind == "journal":
@@ -300,7 +330,29 @@ def journal(target, root=Path("/run")):
         return result(None, "stale_log")
 
 
+def check_release(target):
+    f = Path(target.path)
+    try:
+        if f.resolve() != f or not f.is_file() or f.stat().st_size > 512 * 1024:
+            return result(None, "sensor_error")
+        with f.open("rb") as inp:
+            body = inp.read(512 * 1024 + 1)
+        if len(body) > 512 * 1024:
+            return result(None, "sensor_error")
+        fingerprint = hashlib.sha256(body).hexdigest()[:16]
+        try:
+            # Parsing does not import the deployed module or run its code.
+            ast.parse(body.decode("utf-8-sig"))
+        except SyntaxError as exc:
+            return result(False, "syntax", line=exc.lineno or 0, release=fingerprint)
+        return result(True, "ok", release=fingerprint)
+    except (ValueError, OSError, RecursionError, RuntimeError):
+        return result(None, "sensor_error")
+
+
 def read(target, nodes):
+    if target.kind == "python":
+        return check_release(target)
     if target.kind == "http":
         return probe_http(target)
     if target.kind == "service":

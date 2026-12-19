@@ -10,11 +10,13 @@ from pathlib import Path
 
 import attention
 import catalog
+import inbox_files
 import plans
 import usage
 import workflows
 from db import MAX_RESULT, Store, UserError, check, integer
 from model import Model, ModelError
+from observer import Observer
 from routing import LABELS, direct_chat, refine_scope, scope, simple_action
 
 log = logging.getLogger("superagent")
@@ -28,6 +30,7 @@ class Hub:
         self.background = set()
         self.sessions = set()
         self.inference = {}
+        self.observer = None
 
     def spawn(self, coro):
         task = asyncio.create_task(coro)
@@ -169,15 +172,30 @@ class Hub:
                 return s.hello(node, data, session)
             check(s.nodes.get(node, {}).get("session") == session, "此设备会话已更换")
             if op == "poll":
-                return s.poll(node, data)
+                reply = s.poll(node, data)
+                if "inbox_ready" in data:
+                    reply["watch_inbox"] = inbox_files.status(s, node, data)
+                return reply
+            if op == "file_observed":
+                return inbox_files.receive(s, node, data)
             if op == "finish":
                 return s.finish(node, data)
             if op == "watch":
-                return attention.inbox(s, bool(data.get("history")), data.get("before"))
+                info = attention.inbox(s, bool(data.get("history")), data.get("before"))
+                if self.observer:
+                    info.update(
+                        enabled=self.observer.enabled,
+                        daily_limit=self.observer.budget,
+                        available=self.observer.budget_left(),
+                    )
+                return info
             if op == "decide":
                 return attention.review(s, node, data)
             if op == "sense_mode":
-                return attention.mode(s, data)
+                result = attention.mode(s, data)
+                if self.observer:
+                    self.observer.next[result["source"]] = 0
+                return result
             if op == "files":
                 return catalog.files(s, data.get("before"))
             if op == "recipes":
@@ -306,6 +324,11 @@ async def main():
     sock = Path(os.getenv("SA_SOCKET", "/run/superagent/hub.sock"))
     sock.unlink(missing_ok=True)
     hub = Hub(Store(root / "shared.sqlite3"), Model())
+    cfg = Path(os.getenv("CREDENTIALS_DIRECTORY", "/etc/superagent")) / "watch.json"
+    hub.observer = Observer.from_config(hub, cfg)
+    log.info(
+        "sensing enabled=%s sources=%d", hub.observer.enabled, len(hub.observer.targets)
+    )
     server = await asyncio.start_unix_server(hub.handle, str(sock), limit=FRAME)
     sock.chmod(0o660)
     stop = asyncio.Event()
@@ -314,6 +337,7 @@ async def main():
     log.info("hub ready model=%s", hub.model.name)
     async with server:
         worker = asyncio.create_task(hub.scheduler())
+        hub.spawn(hub.observer.run())
         await stop.wait()
         # Close established sessions before Server.wait_closed() waits on their transports.
         server.close()
