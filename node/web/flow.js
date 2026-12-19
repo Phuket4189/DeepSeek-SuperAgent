@@ -26,7 +26,7 @@ function modelUsage(t) {
     .map(
       (c) =>
         "<div><b>" +
-        (c.phase === "plan" ? "规划" : "生成") +
+        ({ plan: "规划", investigate: "选择核查", diagnose: "诊断建议" }[c.phase] || "生成") +
         "</b> · " +
         h({ pending: "请求中", returned: "已返回", error: "失败", interrupted: "已中断" }[c.status]) +
         (c.ms != null ? " · " + (c.ms / 1000).toFixed(2) + " 秒" : "") +

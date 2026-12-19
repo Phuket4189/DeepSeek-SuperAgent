@@ -243,3 +243,85 @@ test("context edits use the viewed revision and candidate evidence is escaped", 
   });
   assert.ok(!calls.find((c) => c.op === "memory"));
 });
+
+function observed() {
+  const task = makeTask("attention");
+  task.jobs = [];
+  task.action = "watch";
+  task.source = "observer";
+  task.text = "【演练】接口结果不匹配";
+  task.output = "# 调查记录\n\n检测到 36，期望 46。<script>unsafe</script>";
+  task.observation = {
+    kind: "http",
+    exercise: 1,
+    observed: 1000,
+    task: 1,
+    state: "attention",
+    revision: 3,
+    hits: 4,
+    resolved: 1020,
+    label: "示例接口",
+    enabled: 1,
+    policy: "model",
+    attempts: 1,
+  };
+  return task;
+}
+test("automatic reports are visibly pending and require a versioned decision", async (ctx) => {
+  const t = observed();
+  const s = mockState(t);
+  s.attention = { pending: 1 };
+  const { query, calls, action } = await instance(ctx, t, { state: async () => s });
+  assert.equal(query("#composer-box").hidden, true);
+  assert.match(query(".proactive").textContent, /已恢复/);
+  assert.match(query(".proactive").textContent, /待审查/);
+  assert.ok(!query(".draft-output script"));
+  assert.equal(query("#watch-count").textContent, "1");
+  assert.ok(!calls.some((c) => c.op === "decide"));
+  await action("watch-decide");
+  assert.deepEqual(calls.find((c) => c.op === "decide").data, {
+    id: 1,
+    decision: "accept",
+    revision: 3,
+  });
+  assert.ok(!calls.some((c) => c.op === "submit"));
+});
+test("review list, source modes and inbox metadata are navigable without new work", async (ctx) => {
+  const t = observed();
+  const summary = { pending: 1, total: 1, on_count: 1, incidents: 0, checked: 1000 };
+  const s = mockState(t);
+  s.attention = summary;
+  const { w, query, calls, action } = await instance(ctx, t, {
+    state: async () => s,
+    watch: async () => ({
+      summary,
+      sources: [
+        {
+          id: "inbox-mac",
+          label: "收件",
+          checked: 1000,
+          kind: "folder",
+          state: "healthy",
+          mode: "auto",
+          revision: 1,
+          policy: "test",
+          reading: {},
+          detail: "监听中",
+        },
+      ],
+      cases: [{ ...t.observation, thread: "main", id: 1, title: t.text }],
+      more: false,
+    }),
+  });
+  await action("watch-nav");
+  assert.equal(query("#watch-page").hidden, false);
+  assert.match(query(".case-row").textContent, /演练/);
+  await w.goWatch("sources");
+  assert.ok(query("select[data-sensor]"));
+  assert.equal(query('option[value="observe"]'), null);
+  await w.goWatch("watch");
+  await action("watch-item");
+  assert.equal(query("#watch-page").hidden, true);
+  assert.equal(query(".question"), null);
+  assert.ok(!calls.some((c) => ["submit", "decide", "file_observed"].includes(c.op)));
+});

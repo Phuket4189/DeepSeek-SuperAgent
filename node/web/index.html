@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/style.css" />
     <script defer src="/flow.js"></script>
     <script defer src="/catalog.js"></script>
+    <script defer src="/watch.js"></script>
     <script defer src="/app.js"></script>
   </head>
   <body>
@@ -28,6 +29,10 @@
           <span data-icon="plus"></span>新建对话<kbd id="hotkey">⌘ K</kbd>
         </button>
         <nav class="catalog-nav" aria-label="共享工作区">
+          <button id="nav-watch" data-do="watch-nav">
+            <span data-icon="radar"></span>主动工作<span class="space"></span
+            ><b id="watch-count" hidden></b>
+          </button>
           <button data-do="catalog-files"><span data-icon="folder"></span>成果库</button>
           <button data-do="catalog-recipes"><span data-icon="layer"></span>常用流程</button>
           <button data-do="catalog-stats"><span data-icon="chart"></span>运行回顾</button>
@@ -88,6 +93,7 @@
             data-icon="down"
             hidden
           ></button>
+          <button id="watch-chip" data-do="watch-nav" hidden></button>
           <span id="sync"><i></i>连接中</span>
           <button
             class="icon-btn"
@@ -99,10 +105,11 @@
           ></button>
         </header>
         <div id="offline" role="status" hidden></div>
+        <section class="scroll" id="watch-page" hidden aria-label="主动工作列表"></section>
         <div class="scroll" id="viewport">
           <div id="messages" class="content" aria-live="polite"></div>
         </div>
-        <div class="compose-wrap">
+        <div class="compose-wrap" id="composer-box">
           <div class="content">
             <form id="compose">
               <div id="preview-hint" hidden>

@@ -2135,3 +2135,454 @@ dialog.wide .dialog-head {
     margin-bottom: 12px;
   }
 }
+
+/* A separate review surface keeps passive observations out of user prompts. */
+.catalog-nav #nav-watch.on {
+  color: #4d46c8;
+  background: #e9ebff;
+  font-weight: 600;
+}
+.catalog-nav #nav-watch.on svg {
+  color: var(--blue);
+}
+#watch-count {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 7px;
+  padding: 0 6px;
+  font-size: 11px;
+  background: #5d55df;
+  color: white;
+}
+#watch-chip {
+  font-size: 11.5px;
+  flex: none;
+  padding: 6px 10px;
+  color: #5044bb;
+  border: 1px solid #dbd8fa;
+  border-radius: 9px;
+  background: #f5f4ff;
+}
+#watch-page {
+  flex: 1;
+  min-height: 0;
+  padding: 26px clamp(22px, 3vw, 53px) 40px;
+}
+.sense-content {
+  max-width: 880px;
+}
+.sense-banner {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  border: 1px solid #e4e5f6;
+  background: linear-gradient(118deg, #f3f3ff, #f7f9ff);
+  border-radius: 17px;
+  padding: 19px 21px;
+}
+.sense-banner .radar-glyph,
+.signal-glyph {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  background: #e6e7ff;
+  border-radius: 15px;
+  color: #5853d6;
+}
+.sense-banner h2 {
+  font-size: 17px;
+}
+.sense-banner p {
+  font-size: 12px;
+  color: #687293;
+  line-height: 1.55;
+  margin: 5px 0 0;
+}
+.sense-banner .icon-btn {
+  margin-left: auto;
+}
+.watch-tabs {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding-top: 17px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
+}
+.watch-tabs button {
+  display: flex;
+  white-space: nowrap;
+  gap: 7px;
+  font-weight: 520;
+  font-size: 13.5px;
+  color: var(--secondary);
+  padding: 9px 1px 13px;
+  border-bottom: 2px solid transparent;
+}
+.watch-tabs button[aria-pressed="true"] {
+  color: var(--blue);
+  border-bottom-color: var(--blue);
+}
+.watch-tabs button small {
+  font-size: 11px;
+  background: #f1f2f7;
+  color: #65708b;
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+.watch-tabs button[aria-pressed="true"] small {
+  color: var(--blue-dark);
+  background: var(--lilac);
+}
+.case-list {
+  display: grid;
+  gap: 12px;
+}
+.case-row {
+  border: 1px solid #e4e7ef;
+  border-radius: 16px;
+  justify-content: flex-start;
+  align-items: flex-start;
+  text-align: left;
+  padding: 19px;
+  gap: 14px;
+  min-width: 0;
+  box-shadow: 0 2px 6px #272c4905;
+  background: white;
+}
+.case-row:hover {
+  border-color: #c2c2fa;
+  background: #fdfdff;
+}
+.signal-glyph {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+}
+.signal-glyph.green {
+  color: #158764;
+  background: #e0f6ed;
+}
+.signal-glyph.orange {
+  color: #be701c;
+  background: #fff1dd;
+}
+.case-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+.case-inner b {
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.case-inner small,
+.decision-meta {
+  color: #75809a;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.case-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 12.5px;
+  color: var(--secondary);
+}
+.case-tags small {
+  font-size: 11.5px;
+}
+.case-tags .flag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 7px;
+  white-space: nowrap;
+  font-size: 11.5px;
+  line-height: 1.4;
+  font-weight: 560;
+  border-radius: 7px;
+}
+.flag.recovered {
+  color: #157157;
+  background: #e3f6ee;
+}
+.flag.data-flag {
+  color: #5653ba;
+  background: var(--lilac);
+}
+.flag.test-flag {
+  color: #4177b5;
+  background: #e4f0ff;
+}
+.flag.warn-flag {
+  color: #9f5e19;
+  background: #fff1dc;
+}
+.case-go {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  align-self: center;
+  color: var(--blue);
+  font-size: 12px;
+}
+.watch-pages {
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+  margin: 15px;
+}
+.watch-foot,
+.graph-note {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.65;
+}
+.watch-foot {
+  text-align: center;
+}
+.zero-watch {
+  text-align: center;
+  border-radius: 15px;
+  border: 1px dashed #d3d8e7;
+  padding: 45px 18px;
+  color: #747e95;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.zero-watch svg {
+  color: #28997e;
+}
+.zero-watch h3 {
+  color: var(--ink);
+  margin: 11px 0 6px;
+  font-size: 16px;
+}
+.watch-guide {
+  color: var(--secondary);
+  background: var(--bg);
+  padding: 15px 17px;
+  font-size: 12.5px;
+  line-height: 1.76;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.watch-guide b {
+  color: var(--ink);
+}
+.watch-guide p {
+  margin: 5px 0;
+}
+.watch-guide code {
+  color: #484796;
+}
+.sensor-group {
+  margin-top: 22px;
+  font-size: 13px;
+}
+.sensor-group h3 {
+  font-size: 15px;
+  margin: 0 0 11px;
+}
+.sensor-group > div {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  overflow: hidden;
+}
+.sensor-row {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  padding: 14px 16px;
+  justify-content: space-between;
+}
+.sensor-row + .sensor-row {
+  border-top: 1px solid var(--line);
+}
+.sensor-row > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sensor-row b {
+  font-size: 13.5px;
+}
+.sensor-row p,
+.sensor-group > p {
+  margin: 4px 0;
+  font-size: 12.5px;
+  color: var(--secondary);
+  line-height: 1.6;
+}
+.sensor-row small {
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+.sensor-state {
+  margin-left: 7px;
+  font-size: 11.5px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+}
+.sensor-state i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.sensor-state.healthy {
+  color: #148264;
+}
+.sensor-state.suspect,
+.sensor-state.recovering {
+  color: #bb761e;
+}
+.sensor-state.firing {
+  color: #c14d49;
+}
+.sensor-row select {
+  flex: none;
+  border: 1px solid var(--line);
+  background: #fafbff;
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 12px;
+  color: #505b77;
+}
+.proactive {
+  max-width: 790px;
+  margin: 0 auto 25px;
+}
+.proactive > .back-sense {
+  margin-bottom: 24px;
+}
+.proactive > h2 {
+  font-size: clamp(18px, 2vw, 23px);
+  margin: 12px 0 7px;
+  line-height: 1.48;
+  overflow-wrap: anywhere;
+}
+.proactive > .route-detail {
+  margin: 12px 0;
+}
+.proactive .route-detail summary {
+  color: #646dc1;
+}
+.draft-output {
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: #fff;
+  padding: 20px 22px;
+  box-shadow: 0 4px 18px #30355c06;
+}
+.draft-output h3 {
+  color: #353d5c;
+}
+.decision-zone {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 11px;
+  padding: 15px 0 4px;
+  background: white;
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+}
+.decision-zone p {
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.7;
+}
+.decision-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.decision-actions button {
+  padding: 9px 14px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.decision-actions button:disabled {
+  opacity: 0.6;
+}
+@media (max-width: 760px) {
+  #watch-page {
+    padding: 18px 15px 32px;
+  }
+  .sense-banner {
+    padding: 15px 12px;
+    gap: 10px;
+  }
+  .sense-banner h2 {
+    font-size: 15px;
+  }
+  .watch-tabs {
+    gap: 16px;
+  }
+  .case-row {
+    padding: 14px 12px;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .case-inner {
+    flex-basis: calc(100% - 52px);
+  }
+  .case-inner b {
+    font-size: 14px;
+  }
+  .case-go {
+    margin-left: 48px;
+  }
+  .sensor-row {
+    padding: 14px 12px;
+  }
+  .sensor-row select {
+    padding: 7px 6px;
+    max-width: 94px;
+  }
+  .draft-output {
+    padding: 16px 14px;
+  }
+  .proactive > .back-sense {
+    margin-bottom: 18px;
+  }
+  .decision-actions {
+    gap: 6px;
+  }
+  .decision-actions button {
+    padding: 9px 10px;
+  }
+  #watch-chip {
+    padding: 5px 7px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 460px) {
+  #watch-chip:not([hidden]) ~ #sync {
+    display: none;
+  }
+  .sensor-row p {
+    font-size: 12px;
+  }
+  .sensor-state {
+    margin-left: 0;
+  }
+  .watch-guide {
+    font-size: 12px;
+  }
+}

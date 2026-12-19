@@ -6,6 +6,8 @@ const h = (s) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
   );
 const paths = {
+  radar: "M12 2a10 10 0 1 0 10 10M12 6a6 6 0 1 0 6 6M12 12l8-8M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0",
+  pulse: "M2 12h5l3-9 4 18 3-9h5",
   folder: "M3 18V6a2 2 0 0 1 2-2h5l3 3h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18",
   chart: "M4 3v17h17M9 15v-5m5 5V5m5 10V8",
   yes: "M7 10v10H3V10zM7 10l4-5V3a2 2 0 0 1 3 2v4h5a2 2 0 0 1 2 2l-1.5 7.5A2 2 0 0 1 17.5 20H7",
@@ -54,6 +56,9 @@ const icon = (name, size = 18) =>
 document.querySelectorAll("[data-icon]").forEach((el) => (el.innerHTML = icon(el.dataset.icon)));
 if (!/Mac|iPhone|iPad/.test(navigator.platform)) $("hotkey").textContent = "Ctrl K";
 const statuses = {
+  noticed: "仅观察",
+  preparing: "准备中",
+  attention: "待审查",
   review: "待确认",
   paused: "已暂停",
   blocked: "等待前序",
@@ -67,6 +72,7 @@ const statuses = {
   cancelled: "已取消",
 };
 const actions = {
+  watch: "环境感知",
   chat: "对话",
   system: "设备检查",
   benchmark: "基准测试",
@@ -82,6 +88,7 @@ const systems = { mac: "macOS", windows: "Windows", linux: "Linux" };
 const roles = {
   ...systems,
   hub: "协调服务",
+  observer: "环境感知",
   merge: "汇总设备",
   auto: "自动分配",
   gpu: "独立显卡",
@@ -216,7 +223,10 @@ async function sync(force = false) {
       if (oldDevices !== result.devices.map((n) => n.online).join()) drawMessages();
     }
     drawDevices();
-    if (sticky) toBottom();
+    updateBadge(result.attention, !!result.tasks);
+    const watchCase = state.tasks.some((t) => t.action === "watch");
+    if (watchCase && forceBottom) $("viewport").scrollTop = 0;
+    if (sticky && !watchCase && !radar.page) toBottom();
     forceBottom = false;
   } catch (e) {
     if (g !== generation) return;
@@ -235,6 +245,11 @@ async function sync(force = false) {
 }
 
 function selectThread(id, save = true) {
+  if (["watch", "sources", "reviewed"].includes(id)) {
+    goWatch(id, save);
+    return;
+  }
+  exitWatch();
   if (id !== thread) nonce = null;
   thread = id;
   rev = "";
@@ -252,6 +267,7 @@ function selectThread(id, save = true) {
     drawMessages();
     drawThreads();
     $("target").value = "auto";
+    watchLayout();
   }
   sync(true);
 }
@@ -282,7 +298,7 @@ function drawThreads() {
           '<button data-do="thread" data-id="' +
           h(t.id) +
           '" class="thread ' +
-          (t.id === thread ? "selected" : "") +
+          (!radar.page && t.id === thread ? "selected" : "") +
           '" title="' +
           h(t.title) +
           " · " +
@@ -584,6 +600,7 @@ function routeDetails(t) {
   );
 }
 function taskCard(t) {
+  if (t.action === "watch" && t.observation) return watchTask(t);
   const pending = t.jobs.filter((j) => j.status === "waiting").map((j) => label(j.required));
   let hint =
     t.status === "pending"
@@ -780,7 +797,7 @@ async function upload(file) {
 }
 async function submit(e) {
   e.preventDefault();
-  if ($("send").disabled) return;
+  if ($("send").disabled || $("composer-box").hidden) return;
   sending = true;
   refreshSend();
   const original = $("prompt").value;
@@ -842,6 +859,7 @@ async function act(btn) {
   const key = btn.dataset.id,
     id = Number(key);
   const task = () => allTasks().find((t) => t.id === id);
+  if (op.startsWith("watch-")) return watchAction(btn);
   if (op.startsWith("catalog-")) {
     btn.disabled = true;
     try {
@@ -1046,7 +1064,7 @@ async function act(btn) {
         "关于 SuperAgent",
         "<p>从任何一台设备输入需求。选择自动分配后，会根据在线状态、工具、负载和会话记录派工。点击回复上方的设备名称可以看到执行过程。</p>" +
           "<h3>能做什么</h3><p>对话、生成 Markdown 文档、设备检查、固定 CPU 基准测试、联合巡检报告、文本或表格统计、SHA-256 校验。文档保存到执行端的 ~/.superagent/outputs，也可以在对话中下载。没有任意命令执行权限。</p><h3>多步协作</h3><p>试试“Windows 查显卡，Linux 跑分，Mac 保存报告”。先规划模式会等待确认。点开步骤可查看证据。暂停会阻止新的派工。输入 /selftest 可以运行三端工具自测。</p>" +
-          "<h3>数据去向</h3><p>三台受信设备共用云端数据库。先规划会将无附件的任务描述发给模型。对话和文档会将任务、共享记忆和部分历史发给配置的第三方模型。附件仅供云端存储和执行端分析，正文不送给模型。不要输入账号密码或 API 密钥。</p>" +
+          "<h3>主动工作</h3><p>只有管理员登记的来源和专用收件目录会被采样。异常模型研判只接收筛选过的状态与数值，原始日志、文件和源码不交给模型。审查不会触发自动部署。</p><h3>数据去向</h3><p>三台受信设备共用云端数据库。先规划会将无附件的任务描述发给模型。对话和文档会将任务、共享记忆和部分历史发给配置的第三方模型。附件仅供云端存储和执行端分析，正文不送给模型。不要输入账号密码或 API 密钥。</p>" +
           "<p>当前模型 · " +
           h(state.model || "等待连接") +
           "</p>",
@@ -1056,6 +1074,9 @@ async function act(btn) {
   }
 }
 
+document.addEventListener("change", (e) => {
+  if (e.target.matches("select[data-sensor]")) changeSource(e.target);
+});
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-do]");
   if (btn) act(btn).catch((err) => notify(err.message || "操作失败"));
@@ -1100,7 +1121,7 @@ document.addEventListener("keydown", (e) => {
   }
 });
 $("viewport").onscroll = () => {
-  $("jump").hidden = nearBottom();
+  $("jump").hidden = !!radar.page || nearBottom();
 };
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) sync(true);
@@ -1113,4 +1134,5 @@ setInterval(() => {
 }, 1800);
 drawMessages();
 refreshSend();
+watchLayout();
 sync(true);
