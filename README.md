@@ -1,5 +1,7 @@
 # DeepSeek SuperAgent
 
+**[Phuket Agent · M3 工程快照试验](phuket/snapshot/README.md)**　带上已保存的未提交工作，保留分派后的用户修改，按影响范围验证合并候选。运行 `make m3` 重放五条合成工程交接流程。[两次实机交接与 2 GiB 试验](phuket/snapshot/RESULTS.md)。M3 使用独立演练程序，没有向设备工作台开放工程写入权限。
+
 **[Phuket Agent · M2 设备协作试用版](phuket/mesh/README.md)**　通过自己的私网配对电脑。固定核心按授权、平台和实际负载分配文件统计与校验，三端同步任务进度和报告。[实机结果](phuket/mesh/RESULTS.md)覆盖 12 项任务。可用 `make m2` 在一台电脑上重放独立的四进程演练。
 
 **[Phuket Agent · M1 单机试用版](phuket/README.md)**　用 `make m1-build` 编译，再运行 `./build/phuket serve --open`。试一遍「核对订单金额」，从暂停、复算到审阅保存。支持离线工具和逐次选择的模型解读，使用独立的本机目录和端口。运行 `make m1` 可重放 16 项进程级检查。
