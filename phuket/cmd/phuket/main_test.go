@@ -50,16 +50,29 @@ func TestRejectAmbiguousControlAndConfiguration(t *testing.T) {
 	for _, key := range []string{"PHUKET_BASE_URL", "PHUKET_MODEL", "PHUKET_API_KEY"} {
 		t.Setenv(key, "")
 	}
-	if model, err := connector(); err != nil || model != nil {
+	if model, err := connector(nil); err != nil || model != nil {
 		t.Fatal("offline must need no configuration")
 	}
 	t.Setenv("PHUKET_BASE_URL", "https://fixture.invalid/v1")
-	if _, err := connector(); err == nil {
+	if _, err := connector(nil); err == nil {
 		t.Fatal("partial configuration")
 	}
 	t.Setenv("PHUKET_MODEL", "fixture")
 	t.Setenv("PHUKET_API_KEY", "fixture-credential")
-	if m, err := connector(); err != nil || m == nil || os.Getenv("PHUKET_API_KEY") != "" {
+	if m, err := connector(nil); err != nil || m == nil || os.Getenv("PHUKET_API_KEY") != "" {
 		t.Fatal("credential inherited")
+	}
+	for _, test := range []struct {
+		body string
+		ok   bool
+	}{{"fixture-credential\n", true}, {"", false}, {"x\ny", false}, {strings.Repeat("k", 8193), false}} {
+		m, err := connector(strings.NewReader(test.body))
+		if (err == nil) != test.ok || (m != nil && strings.Contains(m.Identity(), "fixture-credential")) {
+			t.Fatal("credential stream validation")
+		}
+	}
+	t.Setenv("PHUKET_API_KEY", "other-fixture")
+	if _, err := connector(strings.NewReader("one")); err == nil {
+		t.Fatal("ambiguous credential")
 	}
 }

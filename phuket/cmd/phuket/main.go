@@ -31,7 +31,7 @@ import (
 )
 
 const help = `Phuket Agent · M1 单机核心
-  phuket serve [--port 17736] [--open]     启动本机服务，可同时打开浏览器
+  phuket serve [--port 17736] [--open] [--key-stdin]   启动本机服务，可同时打开浏览器
   phuket open                              在浏览器打开现有服务
   phuket url                               输出一分钟内有效的一次性本机入口
   phuket status                            列出本机设备和最近的任务
@@ -44,7 +44,8 @@ const help = `Phuket Agent · M1 单机核心
 
 其他操作包括 pause、resume、cancel、revoke、confirm_retry。
 PHUKET_HOME 指定独立目录。默认离线，选用模型时在服务端设置
-PHUKET_BASE_URL、PHUKET_MODEL、PHUKET_API_KEY。文件原件不会被修改。`
+PHUKET_BASE_URL、PHUKET_MODEL，使用 --key-stdin 从管道读取凭据，
+或提供 PHUKET_API_KEY。文件原件不会被修改。`
 
 func homeDir() (string, error) {
 	if p := os.Getenv("PHUKET_HOME"); p != "" {
@@ -57,17 +58,32 @@ func homeDir() (string, error) {
 	return filepath.Join(root, ".phuket-agent"), nil
 }
 
-func connector() (engine.Model, error) {
+func connector(keyStream io.Reader) (engine.Model, error) {
 	base, name, key := os.Getenv("PHUKET_BASE_URL"), os.Getenv("PHUKET_MODEL"), os.Getenv("PHUKET_API_KEY")
+	// Never forward the credential to the browser launcher.
+	_ = os.Unsetenv("PHUKET_API_KEY")
+	if keyStream != nil {
+		if key != "" {
+			return nil, errors.New("不能同时使用凭据管道和环境变量")
+		}
+		b, err := io.ReadAll(io.LimitReader(keyStream, 8193))
+		defer clear(b)
+		if err != nil || len(b) > 8192 || len(bytes.TrimSpace(b)) == 0 {
+			return nil, errors.New("无法读取模型凭据")
+		}
+		key = string(bytes.TrimSpace(b))
+	}
 	if base == "" && name == "" && key == "" {
 		return nil, nil
 	}
 	if base == "" || name == "" || key == "" {
 		return nil, errors.New("请同时配置模型地址、名称和凭据，或全部留空以离线运行")
 	}
-	// Avoid forwarding the API key to the browser launcher or other child processes.
-	_ = os.Unsetenv("PHUKET_API_KEY")
-	return model.New(base, name, key)
+	client, err := model.New(base, name, key)
+	if err != nil {
+		return nil, err
+	}
+	return client, nil
 }
 
 func browser(link string) error {
@@ -92,13 +108,22 @@ func serve(home string, args []string) error {
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
 	port := flags.Int("port", 17736, "本机端口，0 表示随机")
 	open := flags.Bool("open", false, "启动后打开本机界面")
+	keyStdin := flags.Bool("key-stdin", false, "从管道读取模型凭据，最多 8 KiB，读至 EOF")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() != 0 || *port < 0 || *port > 65535 {
 		return errors.New("无效的启动参数")
 	}
-	m, err := connector()
+	var stream io.Reader
+	if *keyStdin {
+		info, err := os.Stdin.Stat()
+		if err != nil || info.Mode()&os.ModeCharDevice != 0 {
+			return errors.New("--key-stdin 只接受管道或重定向输入，请勿在终端明文输入密钥")
+		}
+		stream = os.Stdin
+	}
+	m, err := connector(stream)
 	if err != nil {
 		return err
 	}
