@@ -75,6 +75,15 @@ m0-series:
 m0-probes:
 	@$(PYTHON) -B lab/m0/probe_kernels.py
 
+# Build only. The opt-in three-host fixture is never run by a Make target.
+.PHONY: m0-field-build
+m0-field-build:
+	mkdir -p build/m0-field
+	$(GO) -C lab/m0 test -tags fieldtrial -count=1 ./...
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 $(GO) -C lab/m0 build -tags fieldtrial -trimpath -buildvcs=false -ldflags='$(LDFLAGS)' -o "$(CURDIR)/build/m0-field/peer-darwin-arm64" ./cmd/m0peer
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) -C lab/m0 build -tags fieldtrial -trimpath -buildvcs=false -ldflags='$(LDFLAGS)' -o "$(CURDIR)/build/m0-field/peer-linux" ./cmd/m0peer
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 $(GO) -C lab/m0 build -tags fieldtrial -trimpath -buildvcs=false -ldflags='$(LDFLAGS)' -o "$(CURDIR)/build/m0-field/peer-windows-amd64.exe" ./cmd/m0peer
+
 .PHONY: m1 m1-test m1-race m1-build m1-replay m1-platforms
 M1_ROUNDS ?= 1
 M1_BUILD = $(GO) -C phuket build -trimpath -buildvcs=false -ldflags='$(LDFLAGS)'

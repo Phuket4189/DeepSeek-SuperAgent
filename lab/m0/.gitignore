@@ -6,6 +6,9 @@ snapshots/
 /cmd/m0peer/m0peer
 /m0field
 field.private.json
+*.private.json
+trial-*/
+trial-*-result.*
 field-results.json
 report.json
 series.json
