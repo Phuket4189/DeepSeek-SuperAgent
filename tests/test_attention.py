@@ -166,3 +166,11 @@ class InboxTests(unittest.TestCase):
         self.assertFalse(self.s.pending())
         self.assertNotIn("unique_key", str(t))
         self.assertNotIn("127.0.0.1", str(attention.inbox(self.s)))
+
+    def test_background_work_cannot_hijack_default_conversation(self):
+        task = self.task()
+        self.assertEqual(self.s.state("mac", {})["thread"], "new")
+        regular = self.s.submit("mac", dict(nonce="personal-thread", text="你好"))
+        self.assertEqual(self.s.state("windows", {})["thread"], regular["thread"])
+        explicit = self.s.state("linux", {"thread": self.s.task(task)["thread"]})
+        self.assertEqual(explicit["tasks"][0]["status"], "preparing")

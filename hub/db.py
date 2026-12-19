@@ -816,13 +816,14 @@ class Store:
         visible = bool(data.get("archived", False))
         threads = self.rows(
             """SELECT h.id,h.title,h.updated,h.archived,max(t.id) AS latest,
+                      sum(CASE WHEN t.action='watch' THEN 1 ELSE 0 END) AS automatic,
                       sum(CASE WHEN t.status IN ('waiting','running','planning','pending','paused','review') THEN 1 ELSE 0 END) AS active
                       FROM threads h JOIN tasks t ON h.id=t.thread WHERE h.archived=?
                       GROUP BY h.id ORDER BY h.updated DESC, latest DESC LIMIT 250""",
             int(visible),
         )
         thread = string(data.get("thread", ""), 64, False) or (
-            threads[0]["id"] if threads else "new"
+            next((row["id"] for row in threads if not row["automatic"]), "new")
         )
         if thread != "new":
             check(self.one("SELECT 1 FROM threads WHERE id=?", thread), "会话不存在")

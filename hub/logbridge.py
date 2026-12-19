@@ -53,7 +53,8 @@ def run(unit, directory):
         "--follow",
         "--lines=0",
         "--output=cat",
-        "--unit=" + unit + ".service",
+        # Do not match manager lifecycle messages that repeat an ExecStart description.
+        "_SYSTEMD_UNIT=" + unit + ".service",
     ]
     proc = subprocess.Popen(
         command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0
