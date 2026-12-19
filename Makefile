@@ -65,3 +65,7 @@ m0-race:
 
 m0-replay:
 	@GO="$(GO)" $(PYTHON) -B lab/m0/rehearse.py
+
+.PHONY: m0-probes
+m0-probes:
+	@$(PYTHON) -B lab/m0/probe_kernels.py
