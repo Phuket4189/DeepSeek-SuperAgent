@@ -64,7 +64,7 @@ class Endpoint:
 
     def start(self):
         check(self.proc is None, "already started")
-        self.proc = subprocess.Popen([self.binary, "serve", "--duration", "4m"],
+        self.proc = subprocess.Popen([self.binary, "serve", "--duration", "4m", "--port", "0"],
                                      cwd=self.dir.parent, env=self.env, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 

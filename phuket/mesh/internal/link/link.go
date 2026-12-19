@@ -104,14 +104,32 @@ func (a *Actor) setWarning(message string) { a.mu.Lock(); a.warning = message; a
 type exchangeFunc func(ctx context.Context, in *wire.Request) (*wire.Response, error)
 
 func (a *Actor) Run(parent context.Context) error {
+	return a.WithLocal(parent, nil)
+}
+
+// WithLocal keeps the service lock until both the web entry point and the
+// private transport have exited. A duplicate start cannot overwrite a ticket.
+func (a *Actor) WithLocal(parent context.Context, local func(context.Context) error) error {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	me := a.db.Identity
 	lock, err := a.db.LockService()
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
+	if local == nil {
+		return a.run(ctx)
+	}
+	done := make(chan error, 1)
+	go func() { done <- local(ctx); cancel() }()
+	err = a.run(ctx)
+	cancel()
+	return errors.Join(err, <-done)
+}
+func (a *Actor) run(parent context.Context) error {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	me := a.db.Identity
 	if !me.IsCore() {
 		conn, err := client(me)
 		if err != nil {

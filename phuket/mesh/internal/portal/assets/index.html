@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>设备协作 · Phuket Agent</title>
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <section id="locked">
+    <img alt="" src="/mark.svg" width="56" height="56">
+    <h1>Phuket Agent</h1>
+    <p id="lockHint">正在连接本机工作台…</p>
+  </section>
+  <div id="app" hidden>
+    <header>
+      <div class="brand"><img src="/mark.svg" width="31" height="31" alt="">Phuket Agent<span>M2</span></div>
+      <div class="divider"></div><span class="page">设备协作</span>
+      <span class="indicator" id="connection">连接中</span>
+      <button id="info" class="minor" aria-label="查看协作范围"><span data-icon="info"></span><span>协作范围</span></button>
+    </header>
+    <div class="workspace">
+      <aside class="rail">
+        <button id="create" class="solid"><span data-icon="plus"></span>发起任务</button>
+        <div class="row"><h2>最近任务</h2><small id="count"></small></div>
+        <nav id="jobs" aria-label="最近任务"></nav>
+        <div class="rail-footer">
+          <div class="row"><b>本机发送队列</b><span id="pending">0</span></div>
+          <div id="transfers"></div>
+          <div class="self"><span data-icon="laptop"></span><span><b id="self"></b><small id="fingerprint"></small></span></div>
+        </div>
+      </aside>
+      <main>
+        <div class="mobile"><button id="historyBtn"><span data-icon="history"></span>任务记录</button><button id="mobileCreate" class="solid"><span data-icon="plus"></span>发起任务</button></div>
+        <div id="notice" role="status" hidden></div>
+        <div class="headline"><div><h1>我的设备 <small id="online"></small></h1><p id="heartbeat"></p></div><button id="refresh" class="minor"><span data-icon="refresh"></span>刷新</button></div>
+        <div id="devices"></div>
+        <div id="new" class="block">
+          <div class="row"><h2>分配一项工作</h2><button id="sample" class="minor small"><span data-icon="table"></span>使用订单样例</button></div>
+          <form id="work">
+            <label class="field">工作目标<input id="goal" placeholder="例如，核对订单数量与总金额" maxlength="500" autocomplete="off"></label>
+            <input id="file" type="file" hidden accept=".csv,.tsv,.txt,.log,.md,.json">
+            <button type="button" id="drop"><span data-icon="file"></span><span><b id="filename">选择或拖入文件</b><small id="filesize">UTF-8 文本或表格 · 最大 96 KiB</small></span><span id="replace">选择文件</span></button>
+            <div class="fields">
+              <label class="field">执行工具<select id="tool"><option value="analyze">文件统计与复算</option><option value="hash">SHA-256 文件校验</option></select></label>
+              <label class="field">系统要求<select id="platform"><option value="">自动匹配</option><option value="darwin">macOS</option><option value="windows">Windows</option><option value="linux">Linux</option></select></label>
+            </div>
+            <div class="row scope-head"><b>哪些设备能看到这项工作</b><button id="reloadScope" type="button" class="link">更新设备列表</button></div>
+            <div id="scope"></div>
+            <p class="subtle">发起端和核心必须包含。核心接收快照，获派设备接收执行所需的文件。所选设备共享目标、进度和报告。</p>
+            <div class="footer">
+              <label><input type="checkbox" id="prefer">优先其他设备</label>
+              <label><input type="checkbox" id="paused">接收后暂停</label>
+              <button class="solid" id="submit" type="submit">交给核心分配<span data-icon="arrow"></span></button>
+            </div>
+          </form>
+        </div>
+        <div id="waiting" class="block" hidden><h2 id="waitTitle">已加入本机队列</h2><p id="waitNote"></p></div>
+        <div id="detail" hidden>
+          <div class="block route">
+            <div class="row"><div id="badge"></div><small id="revision"></small></div>
+            <h2 id="title"></h2>
+            <p id="meta"></p>
+            <div id="flow"></div>
+            <div id="controls"></div>
+          </div>
+          <div class="columns">
+            <section class="block">
+              <div class="tabs">
+                <button data-tab="route" aria-pressed="true">分配依据</button>
+                <button data-tab="report" aria-pressed="false">成果报告</button>
+                <button data-tab="proof" aria-pressed="false">校验信息</button>
+              </div>
+              <div id="pane"></div>
+            </section>
+            <section class="block"><h3>任务进度</h3><ol id="events"></ol></section>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+  <dialog id="dialog"><div class="row"><h2 id="topic"></h2><button id="close" class="minor" aria-label="关闭"><span data-icon="x"></span></button></div><div id="contents"></div></dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

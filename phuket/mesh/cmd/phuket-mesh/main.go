@@ -20,6 +20,7 @@ import (
 	"github.com/Phuket4189/DeepSeek-SuperAgent/phuket/mesh/internal/fleet"
 	"github.com/Phuket4189/DeepSeek-SuperAgent/phuket/mesh/internal/link"
 	"github.com/Phuket4189/DeepSeek-SuperAgent/phuket/mesh/internal/pair"
+	"github.com/Phuket4189/DeepSeek-SuperAgent/phuket/mesh/internal/portal"
 	"github.com/Phuket4189/DeepSeek-SuperAgent/phuket/mesh/internal/wire"
 )
 
@@ -29,7 +30,8 @@ const help = `Phuket Agent · M2 设备协作
   phuket-mesh invite --card FILE --pin DEVICE_ID --out FILE [--tools analyze,hash]
   phuket-mesh join --invite FILE --core CORE_ID
   phuket-mesh revoke --device DEVICE_ID --grant GRANT_ID
-  phuket-mesh serve [--duration 20m]
+  phuket-mesh serve [--duration 20m] [--port 17738] [--open]
+  phuket-mesh open|url|stop
   phuket-mesh status
   phuket-mesh submit --file FILE [--goal TEXT] [--mode analyze|hash]
           [--platform auto|darwin|linux|windows] [--prefer-other] [--pause]
@@ -239,11 +241,13 @@ func submit(s *fleet.Store, args []string) error {
 func serve(s *fleet.Store, args []string) error {
 	f := flag.NewFlagSet("serve", flag.ContinueOnError)
 	duration := f.Duration("duration", 0, "可限定演示运行时长")
+	port := f.Int("port", 17738, "本机工作台端口，0 为随机")
+	open := f.Bool("open", false, "打开本机工作台")
 	if err := parse(f, args); err != nil {
 		return err
 	}
-	if *duration < 0 {
-		return errors.New("不可使用负时长")
+	if *duration < 0 || *port < 0 || *port > 65535 {
+		return errors.New("时长或端口无效")
 	}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
@@ -252,7 +256,8 @@ func serve(s *fleet.Store, args []string) error {
 		ctx, stop = context.WithTimeout(ctx, *duration)
 		defer stop()
 	}
-	return link.New(s).Run(ctx)
+	a := link.New(s)
+	return a.WithLocal(ctx, func(ctx context.Context) error { return portal.Run(ctx, s, a, *port, *open, cancel) })
 }
 func run(args []string) error {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
@@ -269,6 +274,9 @@ func run(args []string) error {
 	}
 	if args[0] == "init" {
 		return setup(root, args[1:])
+	}
+	if len(args) == 1 && slices.Contains([]string{"open", "url", "stop"}, args[0]) {
+		return portal.Owner(root, args[0])
 	}
 	id, err := pair.Load(root)
 	if err != nil {
