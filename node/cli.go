@@ -19,6 +19,10 @@ import (
 const usage = "SuperAgent · 多设备共享助理\n\n" +
 	"  superagent open | serve | version\n" +
 	"  superagent status [--json]\n" +
+	"  superagent watch [--history] [--json]          感知源与待审事项\n" +
+	"  superagent review 任务号 accept|dismiss|prepare   采纳、忽略或准备草稿\n" +
+	"  superagent sense 来源编号 auto|observe|off      调整已登记来源\n" +
+	"  superagent inbox                              查看专用收件目录\n" +
 	"  superagent ask [--target auto|remote|gpu|all|windows|linux|mac] [--thread ID|new] [--file PATH] [--json] 内容\n" +
 	"  superagent send [同 ask] 内容     提交后立即返回编号\n" +
 	"  superagent history [--thread ID] [--json]\n" +
@@ -128,6 +132,10 @@ func showTask(t Object) {
 }
 func (a *agent) cli(args []string) error {
 	verb := args[0]
+	if verb == "inbox" {
+		fmt.Println(filepath.Join(a.root, "inbox"))
+		return nil
+	}
 	flags := flag.NewFlagSet(verb, flag.ContinueOnError)
 	target := flags.String("target", "auto", "自动或指定设备")
 	file := flags.String("file", "", "UTF-8 附件")
@@ -137,6 +145,7 @@ func (a *agent) cli(args []string) error {
 	thread := flags.String("thread", "", "会话 ID 或 new")
 	clearNote := flags.Bool("clear", false, "清除此对话约定")
 	format := flags.Bool("json", false, "以 JSON 返回结果")
+	history := flags.Bool("history", false, "显示已审记录")
 	wait := flags.Duration("wait", 3*time.Minute, "最长等待时间")
 	if err := flags.Parse(args[1:]); err != nil {
 		return err
@@ -145,6 +154,64 @@ func (a *agent) cli(args []string) error {
 	query := Object{"thread": *thread}
 	var out Object
 	switch verb {
+	case "watch", "sense":
+		query := Object{"history": *history}
+		if *before > 0 {
+			query["before"] = *before
+		}
+		if err := a.local("watch", query, &out); err != nil {
+			return err
+		}
+		if *format && verb == "watch" {
+			return showJSON(out)
+		}
+		if verb == "sense" {
+			if flags.NArg() != 2 {
+				return errors.New("用法：superagent sense 来源编号 auto|observe|off")
+			}
+			for _, item := range out["sources"].([]any) {
+				row := item.(map[string]any)
+				if row["id"] == flags.Arg(0) {
+					var res Object
+					if err := a.local("sense_mode", Object{"source": row["id"], "mode": flags.Arg(1), "revision": row["revision"]}, &res); err != nil {
+						return err
+					}
+					return showJSON(res)
+				}
+			}
+			return errors.New("未找到该感知源")
+		}
+		meta := out["summary"].(map[string]any)
+		fmt.Printf("环境感知 · %v/%v 已启用 · %v 待审或准备中 · %v 持续异常\n", meta["on_count"], meta["total"], meta["pending"], meta["incidents"])
+		for _, item := range out["sources"].([]any) {
+			row := item.(map[string]any)
+			fmt.Printf("  %-23s %-8s %s · %s\n", row["id"], row["mode"], row["label"], row["detail"])
+		}
+		for _, item := range out["cases"].([]any) {
+			row := item.(map[string]any)
+			fmt.Printf("#%v  %s · %s\n", row["id"], row["state"], row["title"])
+		}
+		fmt.Println("自动请求剩余额度", out["available"], "/", out["daily_limit"], "（滚动 24 小时）")
+		return nil
+	case "review":
+		if flags.NArg() != 2 {
+			return errors.New("用法：superagent review 任务号 accept|dismiss|prepare")
+		}
+		id, err := strconv.ParseInt(flags.Arg(0), 10, 64)
+		if err != nil || id < 1 {
+			return errors.New("请输入有效的任务编号")
+		}
+		var task struct{ Observation struct{ Revision int64 } }
+		if err = a.local("task", Object{"id": id}, &task); err != nil {
+			return err
+		}
+		if task.Observation.Revision == 0 {
+			return errors.New("这个任务不是主动审查事项")
+		}
+		if err = a.local("decide", Object{"id": id, "decision": flags.Arg(1), "revision": task.Observation.Revision}, &out); err != nil {
+			return err
+		}
+		return showJSON(out)
 	case "note":
 		if *thread == "" || *thread == "new" {
 			return errors.New("请通过 --thread 指定已有对话")
