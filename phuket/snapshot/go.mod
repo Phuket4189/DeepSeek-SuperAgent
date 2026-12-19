@@ -7,7 +7,12 @@ require (
 	golang.org/x/text v0.41.0
 )
 
-require superagent.local/demo v0.0.0 // indirect
+require golang.org/x/sys v0.49.0 // indirect
+
+require (
+	github.com/gofrs/flock v0.13.2
+	superagent.local/demo v0.0.0 // indirect
+)
 
 replace github.com/Phuket4189/DeepSeek-SuperAgent/phuket => ..
 
