@@ -4,12 +4,12 @@ package task
 
 import (
 	"crypto/rand"
-	"encoding/csv"
+
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -211,63 +211,15 @@ func (t *Task) Compose(answer string) error {
 	}
 	body := "# " + strings.Join(strings.Fields(t.Goal), " ") + "\n\n"
 	if answer != "" {
-		body += answer + "\n\n"
+		body += "## 模型草稿（请核对）\n\n" + answer + "\n\n"
 	}
 	if t.Facts != "" {
-		body += t.Facts + "\n\n"
+		body += "## 本机统计依据\n\n" + t.Facts + "\n\n"
 	}
 	if t.Name != "" {
 		body += fmt.Sprintf("## 输入校验\n\n文件 %s · %d 字节\n\nSHA-256 `%s`\n", t.Name, t.Size, t.Input)
 	}
 	t.Draft = body
 	t.Digest = SHA(body)
-	return nil
-}
-
-// Verify reopens the captured input through the store. It independently checks
-// the tabular shape, embedded evidence and artifact bytes, not model semantics.
-func (t Task) Verify(raw string) error {
-	if err := t.CheckInput(raw); err != nil {
-		return err
-	}
-	if t.Draft == "" || t.Digest != SHA(t.Draft) || Sensitive(t.Draft) {
-		return errors.New("草稿完整性校验失败")
-	}
-	if t.Name != "" && !strings.HasSuffix(t.Draft, "SHA-256 `"+t.Input+"`\n") {
-		return errors.New("草稿缺少输入摘要")
-	}
-	if t.Mode == "analyze" {
-		if t.Facts == "" || !strings.Contains(t.Draft, t.Facts) {
-			return errors.New("缺少工具证据")
-		}
-		body := strings.TrimPrefix(raw, "\ufeff")
-		ext := strings.ToLower(filepath.Ext(t.Name))
-		if ext == ".csv" || ext == ".tsv" {
-			r := csv.NewReader(strings.NewReader(body))
-			if ext == ".tsv" {
-				r.Comma = '\t'
-			}
-			header, err := r.Read()
-			if err != nil {
-				return errors.New("读取表头失败")
-			}
-			rows := 0
-			for {
-				values, err := r.Read()
-				if err == io.EOF {
-					break
-				}
-				if err != nil || len(values) != len(header) {
-					return errors.New("列数校验失败")
-				}
-				rows++
-			}
-			if !strings.HasPrefix(t.Facts, fmt.Sprintf("**%s** · %d 行数据，%d 列\n", t.Name, rows, len(header))) {
-				return errors.New("复算行列数不一致")
-			}
-		} else if !strings.Contains(t.Facts, t.Input) {
-			return errors.New("文本统计缺少摘要")
-		}
-	}
 	return nil
 }

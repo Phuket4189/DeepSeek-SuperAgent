@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,6 +58,7 @@ func New(store *local.Store, model Model) (*Engine, error) {
 		if job.NeedsModel(job.Steps[i].Tool) {
 			state, note = "uncertain", "模型请求被中断，可能已计费。请核实后决定是否重试"
 			job.UnknownUsage = true
+			job.Error = note
 		}
 		job.State = state
 		if _, err = store.Change(job, note); err != nil {
@@ -298,6 +300,9 @@ func (e *Engine) Step(ctx context.Context) error {
 		step.Summary = "已生成 Markdown 草稿"
 	case "verify":
 		step.Summary = "已校验输入与草稿完整性"
+		if job.Mode == "analyze" && strings.Contains(job.Facts, "| 合计 |") {
+			step.Summary = "已复算行列数、非空计数与合计"
+		}
 		if job.Model {
 			step.Summary += "，模型结论仍需本人审阅"
 		}
@@ -330,6 +335,9 @@ func (e *Engine) execute(ctx context.Context, t *task.Task, tool, raw string) (i
 	case "fingerprint":
 		return 0, t.CheckInput(raw)
 	case "compose":
+		if err := t.CheckEvidence(raw); err != nil {
+			return 0, err
+		}
 		answer := ""
 		used := 0
 		if t.Model {
